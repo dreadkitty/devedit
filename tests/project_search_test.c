@@ -297,7 +297,7 @@ static void test_search_edges(void)
         CHECK(count_top_rows(model) == 1, "capped results in one file");
         CHECK(count_match_rows(model) == 500, "results capped at 500");
     }
-    GtkWidget *status = find_status(panel);
+    status = find_status(panel);
     CHECK(status != NULL &&
           strstr(gtk_label_get_text(GTK_LABEL(status)), "limit reached") != NULL,
           "status notes the result limit");
