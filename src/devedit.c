@@ -3151,14 +3151,18 @@ static void on_clipboard(GtkWidget *w, gpointer data)
 static void on_about(GtkWidget *w, gpointer data)
 {
     (void)w; (void)data;
-    static const gchar *const authors[] = { "Qwen", "DeepSeek", NULL };
+    static const gchar *const authors[] = {
+        "ChatGPT", "Qwen", "DeepSeek", "Mistral Vibe", "Z.AI (GLM)", NULL
+    };
     gtk_show_about_dialog(GTK_WINDOW(app.window),
         "program-name", "DevEdit",
         "version", "0.6.1",
         "comments", "A fast, safety-first, zero-telemetry text and code editor.\n"
                     "Local files only: no networking, no shell execution, no telemetry.",
         "copyright", "Copyright \u00A9 2026 DevEdit contributors",
-        "license-type", GTK_LICENSE_MIT_X11,
+        "license-type", GTK_LICENSE_CUSTOM,
+        "license", "Licensed under the Apache License, Version 2.0. "
+                   "See the LICENSE file for the complete license text.",
         "authors", (gchar **)authors,
         "logo-icon-name", "accessories-text-editor",
         "title", "About DevEdit",
