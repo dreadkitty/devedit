@@ -4673,6 +4673,8 @@ static void highlight_search_matches(Doc *d)
         gboolean wrapped = FALSE;
         if (!gtk_source_search_context_forward(d->search, &pos, &ms, &me, &wrapped))
             break;
+        /* Search settings may wrap; stop before revisiting the first match. */
+        if (wrapped) break;
         if (gtk_text_iter_equal(&ms, &me)) {
             if (!gtk_text_iter_forward_char(&me)) break;
             pos = me;
