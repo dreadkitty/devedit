@@ -3560,76 +3560,112 @@ static void on_fullscreen(GtkWidget *w, gpointer data)
         gtk_window_fullscreen(GTK_WINDOW(app.window));
 }
 
+static GtkWidget *preferences_page(GtkWidget *notebook, const char *title)
+{
+    GtkWidget *page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    gtk_widget_set_margin_start(page, 16);
+    gtk_widget_set_margin_end(page, 16);
+    gtk_widget_set_margin_top(page, 14);
+    gtk_widget_set_margin_bottom(page, 14);
+    gtk_notebook_append_page(GTK_NOTEBOOK(notebook), page, gtk_label_new(title));
+    return page;
+}
+
+static GtkWidget *preferences_grid(GtkWidget *page)
+{
+    GtkWidget *grid = gtk_grid_new();
+    gtk_grid_set_row_spacing(GTK_GRID(grid), 9);
+    gtk_grid_set_column_spacing(GTK_GRID(grid), 14);
+    gtk_box_pack_start(GTK_BOX(page), grid, FALSE, FALSE, 0);
+    return grid;
+}
+
+static GtkWidget *preferences_check(GtkWidget *grid, const char *label,
+                                    gboolean active, gint row)
+{
+    GtkWidget *check = gtk_check_button_new_with_label(label);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(check), active);
+    gtk_grid_attach(GTK_GRID(grid), check, 0, row, 2, 1);
+    return check;
+}
+
+static GtkWidget *preferences_spin(GtkWidget *grid, const char *label,
+                                   gdouble value, gdouble min, gdouble max,
+                                   gint row)
+{
+    GtkWidget *caption = gtk_label_new(label);
+    gtk_label_set_xalign(GTK_LABEL(caption), 0.0);
+    GtkWidget *spin = gtk_spin_button_new_with_range(min, max, 1.0);
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin), value);
+    gtk_widget_set_hexpand(spin, FALSE);
+    gtk_grid_attach(GTK_GRID(grid), caption, 0, row, 1, 1);
+    gtk_grid_attach(GTK_GRID(grid), spin, 1, row, 1, 1);
+    return spin;
+}
+
 static void on_preferences(GtkWidget *w, gpointer data)
 {
     (void)w; (void)data;
     GtkWidget *dlg = gtk_dialog_new_with_buttons("Preferences", GTK_WINDOW(app.window),
         GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-        "_Cancel", GTK_RESPONSE_CANCEL, "_OK", GTK_RESPONSE_OK, NULL);
-    GtkWidget *grid = gtk_grid_new();
-    gtk_grid_set_row_spacing(GTK_GRID(grid), 6);
-    gtk_grid_set_column_spacing(GTK_GRID(grid), 12);
-    gtk_widget_set_margin_start(grid, 12);
-    gtk_widget_set_margin_end(grid, 12);
-    gtk_widget_set_margin_top(grid, 12);
-    gtk_widget_set_margin_bottom(grid, 12);
+        "_Cancel", GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_OK, NULL);
+    gtk_window_set_default_size(GTK_WINDOW(dlg), 500, 430);
+    gtk_window_set_resizable(GTK_WINDOW(dlg), FALSE);
+
     GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dlg));
-    gtk_box_pack_start(GTK_BOX(content), grid, TRUE, TRUE, 0);
-    GtkWidget *c_line = gtk_check_button_new_with_label("Show line numbers");
-    GtkWidget *c_hl   = gtk_check_button_new_with_label("Highlight current line");
-    GtkWidget *c_marg = gtk_check_button_new_with_label("Show right margin");
-    GtkWidget *c_sp   = gtk_check_button_new_with_label("Insert spaces instead of tabs");
-    GtkWidget *c_ws   = gtk_check_button_new_with_label("Show visible whitespace");
-    GtkWidget *c_wr   = gtk_check_button_new_with_label("Word wrap");
-    GtkWidget *c_br   = gtk_check_button_new_with_label("Bracket matching");
-    GtkWidget *c_ai   = gtk_check_button_new_with_label("Auto indent");
-    GtkWidget *c_bak  = gtk_check_button_new_with_label("Keep backup of previous version on save");
-    GtkWidget *c_tr   = gtk_check_button_new_with_label("Trim trailing whitespace on save");
-    GtkWidget *c_nl   = gtk_check_button_new_with_label("Insert final newline on save");
-    GtkWidget *c_as   = gtk_check_button_new_with_label("Auto-save modified files every minute");
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c_line), prefs.line_numbers);
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c_hl), prefs.highlight_line);
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c_marg), prefs.right_margin);
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c_sp), prefs.insert_spaces);
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c_ws), prefs.whitespace);
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c_wr), prefs.wrap);
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c_br), prefs.bracket_match);
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c_ai), prefs.auto_indent);
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c_bak), prefs.backup_on_save);
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c_tr), prefs.trim_trailing);
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c_nl), prefs.final_newline);
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c_as), prefs.auto_save);
-    GtkWidget *s_tab = gtk_spin_button_new_with_range(1.0, 16.0, 1.0);
-    GtkWidget *s_mar = gtk_spin_button_new_with_range(1.0, 1000.0, 1.0);
-    gtk_spin_button_set_value(GTK_SPIN_BUTTON(s_tab), (gdouble)prefs.tab_width);
-    gtk_spin_button_set_value(GTK_SPIN_BUTTON(s_mar), (gdouble)prefs.margin_pos);
-    GtkWidget *l_tab = gtk_label_new("Tab width");
-    GtkWidget *l_mar = gtk_label_new("Right margin column");
-    gtk_grid_attach(GTK_GRID(grid), c_line, 0, 0, 2, 1);
-    gtk_grid_attach(GTK_GRID(grid), c_hl,   0, 1, 2, 1);
-    gtk_grid_attach(GTK_GRID(grid), c_marg, 0, 2, 2, 1);
-    gtk_grid_attach(GTK_GRID(grid), c_sp,   0, 3, 2, 1);
-    gtk_grid_attach(GTK_GRID(grid), c_ws,   0, 4, 2, 1);
-    gtk_grid_attach(GTK_GRID(grid), c_wr,   0, 5, 2, 1);
-    gtk_grid_attach(GTK_GRID(grid), c_br,   0, 6, 2, 1);
-    gtk_grid_attach(GTK_GRID(grid), c_ai,   0, 7, 2, 1);
-    gtk_grid_attach(GTK_GRID(grid), c_bak,  0, 8, 2, 1);
-    gtk_grid_attach(GTK_GRID(grid), l_tab,  0, 9, 1, 1);
-    gtk_grid_attach(GTK_GRID(grid), s_tab,  1, 9, 1, 1);
-    gtk_grid_attach(GTK_GRID(grid), l_mar,  0, 10, 1, 1);
-    gtk_grid_attach(GTK_GRID(grid), s_mar,  1, 10, 1, 1);
-    gtk_grid_attach(GTK_GRID(grid), c_tr,   0, 11, 2, 1);
-    gtk_grid_attach(GTK_GRID(grid), c_nl,   0, 12, 2, 1);
-    gtk_grid_attach(GTK_GRID(grid), c_as,   0, 13, 2, 1);
-    gtk_widget_show_all(grid);
+    GtkWidget *notebook = gtk_notebook_new();
+    gtk_widget_set_margin_start(notebook, 8);
+    gtk_widget_set_margin_end(notebook, 8);
+    gtk_widget_set_margin_top(notebook, 8);
+    gtk_widget_set_margin_bottom(notebook, 8);
+    gtk_box_pack_start(GTK_BOX(content), notebook, TRUE, TRUE, 0);
+
+    GtkWidget *editor_grid = preferences_grid(
+        preferences_page(notebook, "Editor"));
+    GtkWidget *c_line = preferences_check(editor_grid, "Show line numbers",
+                                           prefs.line_numbers, 0);
+    GtkWidget *c_hl = preferences_check(editor_grid, "Highlight current line",
+                                         prefs.highlight_line, 1);
+    GtkWidget *c_marg = preferences_check(editor_grid, "Show right margin",
+                                           prefs.right_margin, 2);
+    GtkWidget *c_wr = preferences_check(editor_grid, "Wrap long lines",
+                                         prefs.wrap, 3);
+    GtkWidget *c_ws = preferences_check(editor_grid, "Show whitespace characters",
+                                         prefs.whitespace, 4);
+    GtkWidget *c_br = preferences_check(editor_grid, "Highlight matching brackets",
+                                         prefs.bracket_match, 5);
+    GtkWidget *s_mar = preferences_spin(editor_grid, "Right margin column",
+                                         prefs.margin_pos, 1.0, 1000.0, 6);
+
+    GtkWidget *indent_grid = preferences_grid(
+        preferences_page(notebook, "Indentation"));
+    GtkWidget *c_sp = preferences_check(indent_grid, "Insert spaces instead of tabs",
+                                         prefs.insert_spaces, 0);
+    GtkWidget *c_ai = preferences_check(indent_grid, "Automatically indent new lines",
+                                         prefs.auto_indent, 1);
+    GtkWidget *s_tab = preferences_spin(indent_grid, "Tab width",
+                                         prefs.tab_width, 1.0, 16.0, 2);
+
+    GtkWidget *files_grid = preferences_grid(
+        preferences_page(notebook, "Files"));
+    GtkWidget *c_bak = preferences_check(files_grid,
+        "Keep a backup of the previous version when saving", prefs.backup_on_save, 0);
+    GtkWidget *c_tr = preferences_check(files_grid,
+        "Trim trailing whitespace when saving", prefs.trim_trailing, 1);
+    GtkWidget *c_nl = preferences_check(files_grid,
+        "Ensure files end with a newline", prefs.final_newline, 2);
+    GtkWidget *c_as = preferences_check(files_grid,
+        "Auto-save modified files every minute", prefs.auto_save, 3);
+
+    gtk_widget_show_all(notebook);
     if (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_OK) {
         prefs.line_numbers   = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_line));
         prefs.highlight_line = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_hl));
         prefs.right_margin   = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_marg));
-        prefs.insert_spaces  = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_sp));
-        prefs.whitespace     = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_ws));
         prefs.wrap           = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_wr));
+        prefs.whitespace     = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_ws));
         prefs.bracket_match  = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_br));
+        prefs.insert_spaces  = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_sp));
         prefs.auto_indent    = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_ai));
         prefs.backup_on_save = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_bak));
         prefs.trim_trailing  = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_tr));
