@@ -977,7 +977,7 @@ void devedit_project_search_set_root(GtkWidget *panel, const gchar *root)
     if (g_strcmp0(state->root, canonical) == 0) return;
     cancel_search(state);
     g_free(state->root);
-    state->root = canonical_existing_path(canonical);
+    state->root = canonical != NULL ? canonical_existing_path(canonical) : NULL;
     query_changed(NULL, panel);
 }
 
