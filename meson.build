@@ -53,6 +53,15 @@ project_search_test = executable('project-search-test',
 
 test('project-search', project_search_test)
 
+file_index_test = executable('file-index-test',
+  sources: files('tests/file_index_test.c', 'src/file_index.c'),
+  dependencies: deps,
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('file-index', file_index_test)
+
 install_data('devedit.desktop',
   install_dir: get_option('datadir') / 'applications')
 install_data('devedit.svg',
