@@ -5941,52 +5941,73 @@ static void build_ui(void)
     add_menu_item(edit_menu, "Select _All", GDK_KEY_a, GDK_CONTROL_MASK,
                   G_CALLBACK(cb_select_all), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(edit_menu), gtk_separator_menu_item_new());
-    add_menu_item(edit_menu, "_Duplicate Line", GDK_KEY_d, GDK_CONTROL_MASK,
+
+    /* Keep the everyday Edit menu short; specialist commands live in
+     * focused submenus with names that describe their effect. */
+    GtkWidget *line_item = gtk_menu_item_new_with_mnemonic("_Line Operations");
+    GtkWidget *line_menu = gtk_menu_new();
+    gtk_menu_item_set_submenu(GTK_MENU_ITEM(line_item), line_menu);
+    add_menu_item(line_menu, "_Duplicate Line", GDK_KEY_d, GDK_CONTROL_MASK,
                   G_CALLBACK(cb_dup), NULL);
-    add_menu_item(edit_menu, "Delete _Line", GDK_KEY_k,
+    add_menu_item(line_menu, "_Delete Line", GDK_KEY_k,
                   GDK_CONTROL_MASK | GDK_SHIFT_MASK, G_CALLBACK(cb_delete_line), NULL);
-    add_menu_item(edit_menu, "Kill Line to _End", GDK_KEY_k, GDK_CONTROL_MASK,
+    add_menu_item(line_menu, "Delete to _End of Line", GDK_KEY_k, GDK_CONTROL_MASK,
                   G_CALLBACK(cb_kill_line), NULL);
-    add_menu_item(edit_menu, "_Join Lines", GDK_KEY_j, GDK_CONTROL_MASK,
+    add_menu_item(line_menu, "Delete to _Beginning of Line", 0, 0,
+                  G_CALLBACK(cb_kill_backward), NULL);
+    add_menu_item(line_menu, "_Join Lines", GDK_KEY_j, GDK_CONTROL_MASK,
                   G_CALLBACK(cb_join_lines), NULL);
-    add_menu_item(edit_menu, "_Trim Trailing Whitespace", 0, 0,
+    add_menu_item(line_menu, "_Sort Lines", 0, 0, G_CALLBACK(cb_sort_lines), NULL);
+    gtk_menu_shell_append(GTK_MENU_SHELL(line_menu), gtk_separator_menu_item_new());
+    add_menu_item(line_menu, "Insert Line _Above", GDK_KEY_Return,
+                  GDK_CONTROL_MASK | GDK_SHIFT_MASK, G_CALLBACK(cb_open_above), NULL);
+    add_menu_item(line_menu, "Insert Line _Below", GDK_KEY_Return,
+                  GDK_CONTROL_MASK, G_CALLBACK(cb_open_below), NULL);
+    add_menu_item(line_menu, "Move Line _Up", GDK_KEY_Up, GDK_MOD1_MASK,
+                  G_CALLBACK(cb_move_up), NULL);
+    add_menu_item(line_menu, "Move Line _Down", GDK_KEY_Down, GDK_MOD1_MASK,
+                  G_CALLBACK(cb_move_down), NULL);
+    add_menu_item(line_menu, "_Indent", GDK_KEY_bracketright, GDK_CONTROL_MASK,
+                  G_CALLBACK(cb_indent), NULL);
+    add_menu_item(line_menu, "U_nindent", GDK_KEY_bracketleft, GDK_CONTROL_MASK,
+                  G_CALLBACK(cb_unindent), NULL);
+    add_menu_item(line_menu, "_Trim Trailing Whitespace", 0, 0,
                   G_CALLBACK(cb_trim_trailing), NULL);
-    add_menu_item(edit_menu, "Word Completio_n", GDK_KEY_space, GDK_CONTROL_MASK,
+    gtk_menu_shell_append(GTK_MENU_SHELL(edit_menu), line_item);
+
+    GtkWidget *code_item = gtk_menu_item_new_with_mnemonic("_Code");
+    GtkWidget *code_menu = gtk_menu_new();
+    gtk_menu_item_set_submenu(GTK_MENU_ITEM(code_item), code_menu);
+    add_menu_item(code_menu, "Word Completio_n", GDK_KEY_space, GDK_CONTROL_MASK,
                   G_CALLBACK(cb_complete), NULL);
-    add_menu_item(edit_menu, "Delete Word For_ward", GDK_KEY_Delete, GDK_CONTROL_MASK,
+    add_menu_item(code_menu, "Toggle _Comment", GDK_KEY_slash, GDK_CONTROL_MASK,
+                  G_CALLBACK(cb_comment), NULL);
+    add_menu_item(code_menu, "Go to Matching _Bracket", 0, 0,
+                  G_CALLBACK(cb_match_bracket), NULL);
+    add_menu_item(code_menu, "Delete Word For_ward", GDK_KEY_Delete, GDK_CONTROL_MASK,
                   G_CALLBACK(cb_del_word_fwd), NULL);
-    add_menu_item(edit_menu, "Delete Word Back_ward", GDK_KEY_BackSpace, GDK_CONTROL_MASK,
+    add_menu_item(code_menu, "Delete Word Back_ward", GDK_KEY_BackSpace, GDK_CONTROL_MASK,
                   G_CALLBACK(cb_del_word_back), NULL);
-    add_menu_item(edit_menu, "Convert to _UPPERCASE", 0, 0, G_CALLBACK(cb_upper), NULL);
-    add_menu_item(edit_menu, "Convert to _lowercase", 0, 0, G_CALLBACK(cb_lower), NULL);
-    add_menu_item(edit_menu, "Convert to _Title Case", 0, 0, G_CALLBACK(cb_title), NULL);
-    add_menu_item(edit_menu, "Sort _Lines", 0, 0, G_CALLBACK(cb_sort_lines), NULL);
-    add_menu_item(edit_menu, "Kill Line to _Start", 0, 0, G_CALLBACK(cb_kill_backward), NULL);
-    add_menu_item(edit_menu, "Go to Matching _Bracket", 0, 0, G_CALLBACK(cb_match_bracket), NULL);
+    gtk_menu_shell_append(GTK_MENU_SHELL(edit_menu), code_item);
+
+    GtkWidget *case_item = gtk_menu_item_new_with_mnemonic("Change _Case");
+    GtkWidget *case_menu = gtk_menu_new();
+    gtk_menu_item_set_submenu(GTK_MENU_ITEM(case_item), case_menu);
+    add_menu_item(case_menu, "Convert to _UPPERCASE", 0, 0, G_CALLBACK(cb_upper), NULL);
+    add_menu_item(case_menu, "Convert to _lowercase", 0, 0, G_CALLBACK(cb_lower), NULL);
+    add_menu_item(case_menu, "Convert to _Title Case", 0, 0, G_CALLBACK(cb_title), NULL);
+    gtk_menu_shell_append(GTK_MENU_SHELL(edit_menu), case_item);
     add_menu_item(edit_menu, "Count _Words", 0, 0, G_CALLBACK(cb_count_words), NULL);
-    GtkWidget *bm_item = gtk_menu_item_new_with_mnemonic("Bookmarks");
+
+    GtkWidget *bm_item = gtk_menu_item_new_with_mnemonic("_Bookmarks");
     GtkWidget *bm_menu = gtk_menu_new();
     gtk_menu_item_set_submenu(GTK_MENU_ITEM(bm_item), bm_menu);
     add_menu_item(bm_menu, "_Toggle Bookmark", GDK_KEY_F2, 0, G_CALLBACK(cb_toggle_bookmark), NULL);
     add_menu_item(bm_menu, "_Next Bookmark", 0, 0, G_CALLBACK(cb_bookmark_next), NULL);
     add_menu_item(bm_menu, "_Previous Bookmark", 0, 0, G_CALLBACK(cb_bookmark_prev), NULL);
-    add_menu_item(bm_menu, "_Show Bookmarks...", 0, 0, G_CALLBACK(cb_show_bookmarks), NULL);
+    add_menu_item(bm_menu, "_Show Bookmarks…", 0, 0, G_CALLBACK(cb_show_bookmarks), NULL);
     add_menu_item(bm_menu, "_Clear Bookmarks", 0, 0, G_CALLBACK(cb_clear_bookmarks), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(edit_menu), bm_item);
-    add_menu_item(edit_menu, "Insert Line _Above", GDK_KEY_Return,
-                  GDK_CONTROL_MASK | GDK_SHIFT_MASK, G_CALLBACK(cb_open_above), NULL);
-    add_menu_item(edit_menu, "Insert Line _Below", GDK_KEY_Return,
-                  GDK_CONTROL_MASK, G_CALLBACK(cb_open_below), NULL);
-    add_menu_item(edit_menu, "Move Line _Up", GDK_KEY_Up, GDK_MOD1_MASK,
-                  G_CALLBACK(cb_move_up), NULL);
-    add_menu_item(edit_menu, "Move Line _Down", GDK_KEY_Down, GDK_MOD1_MASK,
-                  G_CALLBACK(cb_move_down), NULL);
-    add_menu_item(edit_menu, "_Indent", GDK_KEY_bracketright, GDK_CONTROL_MASK,
-                  G_CALLBACK(cb_indent), NULL);
-    add_menu_item(edit_menu, "U_nindent", GDK_KEY_bracketleft, GDK_CONTROL_MASK,
-                  G_CALLBACK(cb_unindent), NULL);
-    add_menu_item(edit_menu, "Toggle _Comment", GDK_KEY_slash, GDK_CONTROL_MASK,
-                  G_CALLBACK(cb_comment), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(edit_menu), gtk_separator_menu_item_new());
     add_menu_item(edit_menu, "_Go to Line\u2026", GDK_KEY_g, GDK_CONTROL_MASK,
                   G_CALLBACK(cb_goto), NULL);
