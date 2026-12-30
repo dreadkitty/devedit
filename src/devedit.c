@@ -5864,7 +5864,8 @@ static gboolean on_status_press(GtkWidget *widget, GdkEventButton *event, gpoint
 static GtkWidget *status_control(GtkWidget *label, gint kind, const gchar *tooltip)
 {
     GtkWidget *event_box = gtk_event_box_new();
-    gtk_event_box_set_visible_window(GTK_EVENT_BOX(event_box), FALSE);
+    gtk_event_box_set_visible_window(GTK_EVENT_BOX(event_box), TRUE);
+    devedit_appearance_add_class(event_box, "devedit-status-control");
     gtk_container_add(GTK_CONTAINER(event_box), label);
     gtk_widget_set_tooltip_text(event_box, tooltip);
     g_signal_connect(event_box, "button-press-event", G_CALLBACK(on_status_press),
@@ -6406,10 +6407,14 @@ static void build_ui(void)
     app.ins_label = gtk_label_new("");
     app.lang_label = gtk_label_new("");
     GtkWidget *ins_ev = gtk_event_box_new();
+    gtk_event_box_set_visible_window(GTK_EVENT_BOX(ins_ev), TRUE);
+    devedit_appearance_add_class(ins_ev, "devedit-status-control");
     gtk_container_add(GTK_CONTAINER(ins_ev), app.ins_label);
     gtk_widget_set_tooltip_text(ins_ev, "Click to toggle insert/overwrite");
     g_signal_connect(ins_ev, "button-press-event", G_CALLBACK(on_ins_clicked), NULL);
     GtkWidget *pos_ev = gtk_event_box_new();
+    gtk_event_box_set_visible_window(GTK_EVENT_BOX(pos_ev), TRUE);
+    devedit_appearance_add_class(pos_ev, "devedit-status-control");
     gtk_container_add(GTK_CONTAINER(pos_ev), app.pos_label);
     gtk_widget_set_tooltip_text(pos_ev, "Click to go to line");
     g_signal_connect(pos_ev, "button-press-event", G_CALLBACK(on_pos_clicked), NULL);
