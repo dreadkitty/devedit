@@ -53,8 +53,7 @@ void devedit_appearance_append_css(GString *css,
         ".devedit-activity button:checked { background-color: %s; border-color: %s; color: %s; }\n",
         p->surface, p->border, p->muted, p->hover, p->text, p->overlay, p->border, p->accent);
 
-    g_string_append_printf(css,
-            /* Keyboard focus should be as visible as pointer hover, without
+    /* Keyboard focus should be as visible as pointer hover, without
      * changing the resting appearance of compact icon controls. */
     g_string_append_printf(css,
         ".devedit-activity button:focus, .devedit-explorer button:focus,"
@@ -63,7 +62,8 @@ void devedit_appearance_append_css(GString *css,
         ".devedit-tabs tab:focus { border-color: %s; }\n",
         p->hover, p->accent, p->accent);
 
-".devedit-tabs header { background-color: %s; border-bottom: 1px solid %s; }\n"
+    g_string_append_printf(css,
+        ".devedit-tabs header { background-color: %s; border-bottom: 1px solid %s; }\n"
         ".devedit-tabs tab { background-color: %s; border: 1px solid transparent;"
         " border-top: 2px solid transparent; border-radius: 0; padding: 8px 12px; margin: 0; }\n"
         ".devedit-tabs tab:hover { background-color: %s; }\n"
