@@ -39,7 +39,7 @@
 #define DEVEDIT_HUGE_SIZE     ((gsize)5u * 1024u * 1024u)
 #define DEVEDIT_LONG_LINE     ((gsize)10000u)
 #define DEVEDIT_READ_CHUNK    65536u
-#define N_THEMES              10
+#define N_THEMES              8
 #define MAX_RECENT            12
 #define MAX_SESSION           64
 #define QOPEN_MAX             1500u
@@ -987,20 +987,6 @@ static gboolean t_transform(const char *dir)
     return ok;
 }
 
-static gboolean t_word_count(const char *dir)
-{
-    const char *name = "word and character count"; gboolean ok = TRUE;
-    (void)dir;
-    gsize w = 0, c = 0;
-    dev_document_count("hello world", &w, &c);
-    CHECK(w == 2 && c == 11, "two words");
-    dev_document_count("  one\ttwo\nthree  ", &w, &c);
-    CHECK(w == 3 && c == 17, "whitespace handling");
-    dev_document_count("", &w, &c);
-    CHECK(w == 0 && c == 0, "empty input");
-    return ok;
-}
-
 static int run_selftests(void)
 {
     g_autoptr(GError) e = NULL;
@@ -1013,7 +999,7 @@ static int run_selftests(void)
         t_lf, t_crlf_nonl, t_cr, t_bom8, t_bom16, t_symlink, t_hardlink,
         t_mode0600, t_rodir, t_badutf8, t_nul, t_empty, t_oversize,
         t_fifo, t_external, t_mixed, t_newfile, t_backup, t_paste_eol,
-        t_bom16be, t_mtime_ok, t_transform, t_word_count
+        t_bom16be, t_mtime_ok, t_transform
     };
     int passed = 0, failed = 0;
     for (gsize i = 0; i < G_N_ELEMENTS(tests); i++) {
@@ -1303,13 +1289,6 @@ static void cmd_delete_line(Doc *d);
 static void cmd_kill_line(Doc *d);
 static void cmd_join_lines(Doc *d);
 static void cmd_trim_trailing(Doc *d);
-static void cmd_change_case(Doc *d, DevEditCaseMode mode);
-static void cmd_sort_lines(Doc *d);
-static void cmd_kill_backward(Doc *d);
-static void cmd_match_bracket(Doc *d);
-static void cmd_toggle_readonly(Doc *d);
-static void cmd_count_words(Doc *d);
-static void cmd_select_all(Doc *d);
 static void cmd_open_line(Doc *d, gboolean above);
 static void cmd_search_word_at_cursor(void);
 static void on_theme_selected(GtkCheckMenuItem *item, gpointer data);
@@ -1488,16 +1467,6 @@ static const ThemeDef themes[N_THEMES] = {
     "#eee8d5", "#93a1a1",
     "#268bd2", "#2aa198",
     "#859900", "#b58900", "#dc322f", "#2aa198" },
-  { "Solar Light", "solarized-light", FALSE,
-    "#fdf6e3", "#eee8d5", "#f5efdc", "#d8d2c0", "#e8e2cf",
-    "#333333", "#6c7a80",
-    "#268bd2", "#2aa198",
-    "#859900", "#f5e6a8", "#dc322f", "#2aa198" },
-  { "Daylight", "classic", FALSE,
-    "#fafafa", "#f0f0f0", "#ffffff", "#d0d0d0", "#e8e8e8",
-    "#1a1a1a", "#5f5f5f",
-    "#0b6bcb", "#0a7d6d",
-    "#1a7f37", "#fff3cd", "#cf222e", "#0969da" },
 };
 
 static const ThemeDef *cur_theme(void)
@@ -1766,8 +1735,6 @@ static Doc *doc_new(const char *path, const char *label)
 }
 
 static void on_tab_close_clicked(GtkButton *btn, gpointer data);
-static void close_request(Doc *d);
-static gboolean on_tab_button_press(GtkWidget *w, GdkEventButton *ev, gpointer data);
 
 static void add_doc_page(Doc *d)
 {
@@ -1780,12 +1747,7 @@ static void add_doc_page(Doc *d)
     gtk_box_pack_start(GTK_BOX(box), d->tab_label, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box), btn, FALSE, FALSE, 0);
     gtk_widget_show_all(box);
-    GtkWidget *tab_event = gtk_event_box_new();
-    gtk_container_add(GTK_CONTAINER(tab_event), box);
-    g_signal_connect(tab_event, "button-press-event",
-                     G_CALLBACK(on_tab_button_press), d);
-    gtk_widget_show_all(tab_event);
-    gint idx = gtk_notebook_append_page(GTK_NOTEBOOK(app.notebook), d->page, tab_event);
+    gint idx = gtk_notebook_append_page(GTK_NOTEBOOK(app.notebook), d->page, box);
     gtk_notebook_set_tab_reorderable(GTK_NOTEBOOK(app.notebook), d->page, TRUE);
     g_object_set_data_full(G_OBJECT(d->page), "devedit-doc", d,
                            (GDestroyNotify)doc_unref);
@@ -1881,8 +1843,7 @@ static void refresh_ui(void)
         ? g_strdup_printf("Spaces: %u", prefs.tab_width) : g_strdup_printf("Tab: %u", prefs.tab_width);
     gtk_label_set_text(GTK_LABEL(app.indent_label), indent);
     gtk_label_set_text(GTK_LABEL(app.ins_label),
-        !gtk_text_view_get_editable(GTK_TEXT_VIEW(d->view)) ? "RO" :
-        (gtk_text_view_get_overwrite(GTK_TEXT_VIEW(d->view)) ? "OVR" : "INS"));
+        gtk_text_view_get_overwrite(GTK_TEXT_VIEW(d->view)) ? "OVR" : "INS");
     GtkSourceLanguage *lang = gtk_source_buffer_get_language(d->buffer);
     gtk_label_set_text(GTK_LABEL(app.lang_label),
         lang != NULL ? gtk_source_language_get_name(lang) : "Plain Text");
@@ -2374,69 +2335,6 @@ static void on_tab_close_clicked(GtkButton *btn, gpointer data)
     close_request(data);
 }
 
-static void close_other_tabs(Doc *keep)
-{
-    GList *docs = NULL;
-    gint n = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook));
-    for (gint i = 0; i < n; i++) {
-        GtkWidget *page = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app.notebook), i);
-        Doc *d = g_object_get_data(G_OBJECT(page), "devedit-doc");
-        if (d != NULL && d != keep)
-            docs = g_list_append(docs, doc_ref(d));
-    }
-    for (GList *l = docs; l != NULL; l = l->next) {
-        Doc *d = l->data;
-        if (!d->detached) close_request(d);
-        doc_unref(d);
-    }
-    g_list_free(docs);
-}
-
-static void on_tab_menu_close(GtkMenuItem *item, gpointer data)
-{
-    (void)data;
-    Doc *d = g_object_get_data(G_OBJECT(item), "tab-doc");
-    if (d != NULL) close_request(d);
-}
-
-static void on_tab_menu_close_others(GtkMenuItem *item, gpointer data)
-{
-    (void)item;
-    close_other_tabs(data);
-}
-
-static void on_tab_menu_close_all(GtkMenuItem *item, gpointer data)
-{
-    (void)item; (void)data;
-    close_other_tabs(NULL);
-}
-
-static gboolean on_tab_button_press(GtkWidget *w, GdkEventButton *ev, gpointer data)
-{
-    (void)w;
-    Doc *d = data;
-    if (ev->button == 2) {
-        close_request(d);
-        return TRUE;
-    }
-    if (ev->button != 3) return FALSE;
-    GtkWidget *menu = gtk_menu_new();
-    GtkWidget *item = gtk_menu_item_new_with_label("Close");
-    g_object_set_data(G_OBJECT(item), "tab-doc", d);
-    g_signal_connect(item, "activate", G_CALLBACK(on_tab_menu_close), NULL);
-    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
-    item = gtk_menu_item_new_with_label("Close Other Tabs");
-    g_signal_connect(item, "activate", G_CALLBACK(on_tab_menu_close_others), d);
-    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
-    item = gtk_menu_item_new_with_label("Close All Tabs");
-    g_signal_connect(item, "activate", G_CALLBACK(on_tab_menu_close_all), NULL);
-    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
-    g_signal_connect_swapped(menu, "deactivate", G_CALLBACK(gtk_widget_destroy), menu);
-    gtk_widget_show_all(menu);
-    gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)ev);
-    return TRUE;
-}
-
 typedef struct {
     GList *pending;
     GPtrArray *paths;
@@ -2652,8 +2550,14 @@ static void on_zoom_reset(GtkWidget *w, gpointer data)
 static void on_fullscreen(GtkWidget *w, gpointer data)
 {
     (void)w; (void)data;
-    if (gtk_window_is_maximized(GTK_WINDOW(app.window)))
-        gtk_window_unmaximize(GTK_WINDOW(app.window));
+    /* Decide by the actual window state: pressing F11 while already
+     * fullscreen must leave fullscreen, and a maximized window is not
+     * fullscreen. */
+    GdkWindow *gdk = gtk_widget_get_window(app.window);
+    gboolean fullscreen = gdk != NULL &&
+        (gdk_window_get_state(gdk) & GDK_WINDOW_STATE_FULLSCREEN) != 0;
+    if (fullscreen)
+        gtk_window_unfullscreen(GTK_WINDOW(app.window));
     else
         gtk_window_fullscreen(GTK_WINDOW(app.window));
 }
@@ -2904,14 +2808,6 @@ static gboolean on_key_press(GtkWidget *w, GdkEventKey *ev, gpointer data)
         gtk_notebook_prev_page(GTK_NOTEBOOK(app.notebook));
         return TRUE;
     }
-    if (mods == GDK_CONTROL_MASK && ev->keyval == GDK_KEY_Page_Up) {
-        gtk_notebook_prev_page(GTK_NOTEBOOK(app.notebook));
-        return TRUE;
-    }
-    if (mods == GDK_CONTROL_MASK && ev->keyval == GDK_KEY_Page_Down) {
-        gtk_notebook_next_page(GTK_NOTEBOOK(app.notebook));
-        return TRUE;
-    }
     if (ev->keyval == GDK_KEY_Escape && app.search_bar != NULL &&
         gtk_widget_get_visible(app.search_bar)) {
         search_hide();
@@ -3104,71 +3000,6 @@ static void cmd_trim_trailing(Doc *d)
     if (!d->io_busy) dev_edit_trim_trailing(GTK_TEXT_BUFFER(d->buffer));
 }
 
-static void cmd_change_case(Doc *d, DevEditCaseMode mode)
-{
-    if (!d->io_busy) dev_edit_change_case(GTK_TEXT_BUFFER(d->buffer), mode);
-}
-
-static void cmd_sort_lines(Doc *d)
-{
-    if (!d->io_busy) dev_edit_sort_lines(GTK_TEXT_BUFFER(d->buffer));
-}
-
-static void cmd_kill_backward(Doc *d)
-{
-    if (!d->io_busy) dev_edit_kill_line_backward(GTK_TEXT_BUFFER(d->buffer));
-}
-
-static void cmd_match_bracket(Doc *d)
-{
-    if (d->io_busy) return;
-    GtkTextIter match;
-    if (dev_edit_find_matching_bracket(GTK_TEXT_BUFFER(d->buffer), &match)) {
-        gtk_text_buffer_place_cursor(GTK_TEXT_BUFFER(d->buffer), &match);
-        gtk_text_view_scroll_to_mark(GTK_TEXT_VIEW(d->view),
-            gtk_text_buffer_get_insert(GTK_TEXT_BUFFER(d->buffer)),
-            0.25, FALSE, 0.0, 0.0);
-    }
-}
-
-static void cmd_toggle_readonly(Doc *d)
-{
-    if (d->io_busy || d->view == NULL) return;
-    gtk_text_view_set_editable(GTK_TEXT_VIEW(d->view),
-        !gtk_text_view_get_editable(GTK_TEXT_VIEW(d->view)));
-    refresh_ui();
-}
-
-static void cmd_count_words(Doc *d)
-{
-    if (d == NULL) return;
-    GtkTextBuffer *b = GTK_TEXT_BUFFER(d->buffer);
-    GtkTextIter s, e;
-    gboolean selected = gtk_text_buffer_get_selection_bounds(b, &s, &e);
-    if (!selected) gtk_text_buffer_get_bounds(b, &s, &e);
-    g_autofree gchar *text = gtk_text_buffer_get_text(b, &s, &e, FALSE);
-    gsize words = 0, chars = 0;
-    dev_document_count(text, &words, &chars);
-    g_autofree gchar *msg = g_strdup_printf("%s%" G_GSIZE_FORMAT
-        " words, %" G_GSIZE_FORMAT " characters",
-        selected ? "Selection: " : "", words, chars);
-    GtkWidget *dlg = gtk_message_dialog_new(GTK_WINDOW(app.window),
-        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-        GTK_MESSAGE_INFO, GTK_BUTTONS_CLOSE, "%s", "Word Count");
-    g_object_set(dlg, "secondary-text", msg, NULL);
-    gtk_dialog_run(GTK_DIALOG(dlg));
-    gtk_widget_destroy(dlg);
-}
-
-static void cmd_select_all(Doc *d)
-{
-    if (d == NULL || d->io_busy) return;
-    GtkTextBuffer *b = GTK_TEXT_BUFFER(d->buffer);
-    GtkTextIter s, e;
-    gtk_text_buffer_get_bounds(b, &s, &e);
-    gtk_text_buffer_select_range(b, &s, &e);
-}
-
 static void cmd_open_line(Doc *d, gboolean above)
 {
     if (d->io_busy) return;
@@ -3339,16 +3170,6 @@ static void cmd_search_word_at_cursor(void)
         gtk_entry_set_text(GTK_ENTRY(app.search_entry), w);
         search_apply_settings();
     }
-}
-
-static gboolean on_pos_clicked(GtkWidget *w, GdkEventButton *ev, gpointer data)
-{
-    (void)w; (void)data;
-    if (ev->button == 1) {
-        cmd_goto_line();
-        return TRUE;
-    }
-    return FALSE;
 }
 
 static gboolean on_ins_clicked(GtkWidget *w, GdkEventButton *ev, gpointer data)
@@ -3768,7 +3589,6 @@ static void show_shortcuts(void)
         { "Ctrl+W", "Close tab" },
         { "Ctrl+Q", "Quit" },
         { "Ctrl+Z / Ctrl+Y", "Undo / Redo" },
-        { "Ctrl+A", "Select all" },
         { "Ctrl+F", "Find" },
         { "Ctrl+H", "Find and replace" },
         { "F3 / Shift+F3", "Find next / previous" },
@@ -3784,7 +3604,6 @@ static void show_shortcuts(void)
         { "Ctrl+Shift+P", "Command palette" },
         { "Ctrl+Alt+T", "Cycle theme" },
         { "Ctrl+Tab / Ctrl+Shift+Tab", "Next / previous tab" },
-        { "Ctrl+PageUp / Ctrl+PageDown", "Previous / next tab" },
         { "Ctrl++ / Ctrl+- / Ctrl+0", "Zoom in / out / reset" },
         { "F5", "Reload from disk" },
         { "F11", "Toggle fullscreen" },
@@ -3851,15 +3670,6 @@ static void p_kill_line(void)  { Doc *d = current_doc(); if (d) cmd_kill_line(d)
 static void p_join_lines(void) { Doc *d = current_doc(); if (d) cmd_join_lines(d); }
 static void p_trim_trailing(void){ Doc *d = current_doc(); if (d) cmd_trim_trailing(d); }
 static void p_fullscreen(void) { on_fullscreen(NULL, NULL); }
-static void p_upper(void)   { Doc *d = current_doc(); if (d) cmd_change_case(d, DEV_EDIT_CASE_UPPER); }
-static void p_lower(void)   { Doc *d = current_doc(); if (d) cmd_change_case(d, DEV_EDIT_CASE_LOWER); }
-static void p_title(void)   { Doc *d = current_doc(); if (d) cmd_change_case(d, DEV_EDIT_CASE_TITLE); }
-static void p_sort(void)    { Doc *d = current_doc(); if (d) cmd_sort_lines(d); }
-static void p_kill_back(void){ Doc *d = current_doc(); if (d) cmd_kill_backward(d); }
-static void p_match(void)   { Doc *d = current_doc(); if (d) cmd_match_bracket(d); }
-static void p_readonly(void){ Doc *d = current_doc(); if (d) cmd_toggle_readonly(d); }
-static void p_count_words(void){ Doc *d = current_doc(); if (d) cmd_count_words(d); }
-static void p_select_all(void) { Doc *d = current_doc(); if (d) cmd_select_all(d); }
 static void p_open_above(void) { Doc *d = current_doc(); if (d) cmd_open_line(d, TRUE); }
 static void p_open_below(void) { Doc *d = current_doc(); if (d) cmd_open_line(d, FALSE); }
 static void p_up(void)         { Doc *d = current_doc(); if (d) cmd_move_line(d, -1); }
@@ -3905,14 +3715,6 @@ static const PaletteCmd palette_cmds[] = {
     { "Kill Line to End",    "Edit",   "Ctrl+K", p_kill_line },
     { "Join Lines",          "Edit",   "Ctrl+J", p_join_lines },
     { "Trim Trailing Whitespace", "Edit", "", p_trim_trailing },
-    { "Convert to UPPERCASE", "Edit", "", p_upper },
-    { "Convert to lowercase", "Edit", "", p_lower },
-    { "Convert to Title Case", "Edit", "", p_title },
-    { "Sort Lines", "Edit", "", p_sort },
-    { "Kill Line to Start", "Edit", "", p_kill_back },
-    { "Go to Matching Bracket", "Edit", "", p_match },
-    { "Count Words", "Edit", "", p_count_words },
-    { "Select All", "Edit", "Ctrl+A", p_select_all },
     { "Insert Line Above",   "Edit",   "Ctrl+Shift+Enter", p_open_above },
     { "Insert Line Below",   "Edit",   "Ctrl+Enter",   p_open_below },
     { "Move Line Up",        "Edit",   "Alt+Up",       p_up },
@@ -3933,7 +3735,6 @@ static const PaletteCmd palette_cmds[] = {
     { "Zoom Out",            "View",   "Ctrl+-",       p_zoom_out },
     { "Reset Zoom",          "View",   "Ctrl+0",       p_zoom_rst },
     { "Toggle Fullscreen",   "View",   "F11",          p_fullscreen },
-    { "Toggle Read-Only",    "View",   "",             p_readonly },
     { "Preferences",         "View",   "",             p_prefs },
     { "Keyboard Shortcuts",  "Help",   "F1",           p_shortcuts },
     { "About DevEdit",       "Help",   "",             p_about },
@@ -4007,8 +3808,16 @@ static gboolean palette_key_cb(GtkWidget *w, GdkEventKey *ev, gpointer data)
         return TRUE;
     case GDK_KEY_Return:
     case GDK_KEY_KP_Enter: {
+        /* Never run a row the current filter has hidden. */
         GtkListBoxRow *row = gtk_list_box_get_selected_row(GTK_LIST_BOX(palette_list));
-        if (row == NULL) row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(palette_list), 0);
+        if (row != NULL && !gtk_widget_get_visible(GTK_WIDGET(row))) row = NULL;
+        if (row == NULL)
+            for (gint i = 0; row == NULL; i++) {
+                GtkListBoxRow *candidate =
+                    gtk_list_box_get_row_at_index(GTK_LIST_BOX(palette_list), i);
+                if (candidate == NULL) break;
+                if (gtk_widget_get_visible(GTK_WIDGET(candidate))) row = candidate;
+            }
         if (row != NULL)
             palette_execute(dlg, g_object_get_data(G_OBJECT(row), "palette-cmd"));
         return TRUE;
@@ -4042,6 +3851,8 @@ static void palette_filter_cb(GtkEditable *e, gpointer data)
         }
     }
     g_list_free(children);
+    /* Drop a stale selection when nothing matches, so Enter does nothing. */
+    if (!selected_any) gtk_list_box_unselect_all(GTK_LIST_BOX(palette_list));
 }
 
 static void cmd_palette_open(void)
@@ -4190,15 +4001,6 @@ static void cb_delete_line(GtkWidget *w, gpointer d){ (void)w; (void)d; Doc *doc
 static void cb_kill_line(GtkWidget *w, gpointer d)  { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_kill_line(doc); }
 static void cb_join_lines(GtkWidget *w, gpointer d) { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_join_lines(doc); }
 static void cb_trim_trailing(GtkWidget *w, gpointer d){ (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_trim_trailing(doc); }
-static void cb_upper(GtkWidget *w, gpointer d)        { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_change_case(doc, DEV_EDIT_CASE_UPPER); }
-static void cb_lower(GtkWidget *w, gpointer d)        { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_change_case(doc, DEV_EDIT_CASE_LOWER); }
-static void cb_title(GtkWidget *w, gpointer d)        { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_change_case(doc, DEV_EDIT_CASE_TITLE); }
-static void cb_sort_lines(GtkWidget *w, gpointer d)   { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_sort_lines(doc); }
-static void cb_kill_backward(GtkWidget *w, gpointer d){ (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_kill_backward(doc); }
-static void cb_match_bracket(GtkWidget *w, gpointer d){ (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_match_bracket(doc); }
-static void cb_readonly(GtkWidget *w, gpointer d)     { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_toggle_readonly(doc); }
-static void cb_count_words(GtkWidget *w, gpointer d)  { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_count_words(doc); }
-static void cb_select_all(GtkWidget *w, gpointer d)   { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_select_all(doc); }
 static void cb_open_above(GtkWidget *w, gpointer d) { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_open_line(doc, TRUE); }
 static void cb_open_below(GtkWidget *w, gpointer d) { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_open_line(doc, FALSE); }
 static void cb_move_up(GtkWidget *w, gpointer d)    { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_move_line(doc, -1); }
@@ -4659,8 +4461,6 @@ static void build_ui(void)
                   G_CALLBACK(on_clipboard), (gpointer)"copy-clipboard");
     add_menu_item(edit_menu, "_Paste", GDK_KEY_v, GDK_CONTROL_MASK,
                   G_CALLBACK(on_clipboard), (gpointer)"paste-clipboard");
-    add_menu_item(edit_menu, "Select _All", GDK_KEY_a, GDK_CONTROL_MASK,
-                  G_CALLBACK(cb_select_all), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(edit_menu), gtk_separator_menu_item_new());
     add_menu_item(edit_menu, "_Duplicate Line", GDK_KEY_d, GDK_CONTROL_MASK,
                   G_CALLBACK(cb_dup), NULL);
@@ -4672,13 +4472,6 @@ static void build_ui(void)
                   G_CALLBACK(cb_join_lines), NULL);
     add_menu_item(edit_menu, "_Trim Trailing Whitespace", 0, 0,
                   G_CALLBACK(cb_trim_trailing), NULL);
-    add_menu_item(edit_menu, "Convert to _UPPERCASE", 0, 0, G_CALLBACK(cb_upper), NULL);
-    add_menu_item(edit_menu, "Convert to _lowercase", 0, 0, G_CALLBACK(cb_lower), NULL);
-    add_menu_item(edit_menu, "Convert to _Title Case", 0, 0, G_CALLBACK(cb_title), NULL);
-    add_menu_item(edit_menu, "Sort _Lines", 0, 0, G_CALLBACK(cb_sort_lines), NULL);
-    add_menu_item(edit_menu, "Kill Line to _Start", 0, 0, G_CALLBACK(cb_kill_backward), NULL);
-    add_menu_item(edit_menu, "Go to Matching _Bracket", 0, 0, G_CALLBACK(cb_match_bracket), NULL);
-    add_menu_item(edit_menu, "Count _Words", 0, 0, G_CALLBACK(cb_count_words), NULL);
     add_menu_item(edit_menu, "Insert Line _Above", GDK_KEY_Return,
                   GDK_CONTROL_MASK | GDK_SHIFT_MASK, G_CALLBACK(cb_open_above), NULL);
     add_menu_item(edit_menu, "Insert Line _Below", GDK_KEY_Return,
@@ -4759,8 +4552,6 @@ static void build_ui(void)
                   G_CALLBACK(on_zoom_reset), NULL);
     add_menu_item(view_menu, "_Fullscreen", GDK_KEY_F11, 0,
                   G_CALLBACK(on_fullscreen), NULL);
-    add_menu_item(view_menu, "Toggle _Read-Only", 0, 0,
-                  G_CALLBACK(cb_readonly), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(view_menu), gtk_separator_menu_item_new());
     add_menu_item(view_menu, "_Preferences", 0, 0, G_CALLBACK(on_preferences), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(menubar), view_item);
@@ -4870,11 +4661,7 @@ static void build_ui(void)
     gtk_container_add(GTK_CONTAINER(ins_ev), app.ins_label);
     gtk_widget_set_tooltip_text(ins_ev, "Click to toggle insert/overwrite");
     g_signal_connect(ins_ev, "button-press-event", G_CALLBACK(on_ins_clicked), NULL);
-    GtkWidget *pos_ev = gtk_event_box_new();
-    gtk_container_add(GTK_CONTAINER(pos_ev), app.pos_label);
-    gtk_widget_set_tooltip_text(pos_ev, "Click to go to line");
-    g_signal_connect(pos_ev, "button-press-event", G_CALLBACK(on_pos_clicked), NULL);
-    gtk_box_pack_start(GTK_BOX(status), pos_ev, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(status), app.pos_label, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(status), status_control(app.indent_label, STATUS_INDENT,
         "Indentation"), FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(status), status_control(app.enc_label, STATUS_ENCODING,
