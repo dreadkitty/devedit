@@ -197,6 +197,51 @@ static void test_search(void)
     g_free(dir);
 }
 
+static void test_search_unreadable_directory(void)
+{
+    if (geteuid() == 0) return;
+    g_autoptr(GError) error = NULL;
+    gchar *dir = g_dir_make_tmp("devedit-ps-denied-XXXXXX", &error);
+    CHECK(dir != NULL, "create unreadable-directory temp dir");
+    if (dir == NULL) return;
+    g_autofree gchar *denied = g_build_filename(dir, "denied", NULL);
+    g_autofree gchar *file = g_build_filename(denied, "hidden.txt", NULL);
+    CHECK(g_mkdir(denied, 0700) == 0, "create nested directory");
+    CHECK(g_file_set_contents(file, "hiddenneedle\n", -1, &error),
+          "write hidden match");
+    CHECK(g_chmod(denied, 0000) == 0, "remove directory read permission");
+    GDir *probe = g_dir_open(denied, 0, NULL);
+    if (probe != NULL) {
+        g_dir_close(probe);
+        g_chmod(denied, 0700);
+        g_unlink(file);
+        g_rmdir(denied);
+        g_rmdir(dir);
+        g_free(dir);
+        return;
+    }
+
+    GtkWidget *panel = devedit_project_search_new(NULL, NULL);
+    g_object_ref_sink(panel);
+    devedit_project_search_set_root(panel, dir);
+    GtkWidget *entry = find_by_type(panel, GTK_TYPE_ENTRY);
+    CHECK(entry != NULL, "find unreadable-directory search entry");
+    gtk_entry_set_text(GTK_ENTRY(entry), "hiddenneedle");
+    CHECK(wait_for_results(panel), "search with unreadable directory completed");
+    GtkWidget *status = find_status(panel);
+    CHECK(status != NULL &&
+          strstr(gtk_label_get_text(GTK_LABEL(status)), "1 directory could not be scanned") != NULL,
+          "search explains that an unreadable directory was omitted");
+    gtk_widget_destroy(panel);
+    g_object_unref(panel);
+
+    g_chmod(denied, 0700);
+    g_unlink(file);
+    g_rmdir(denied);
+    g_rmdir(dir);
+    g_free(dir);
+}
+
 static void test_search_snapshot_symlink_parent(void)
 {
     g_autoptr(GError) error = NULL;
@@ -524,6 +569,7 @@ int main(int argc, char **argv)
     if (!gtk_init_check(&argc, &argv)) return 77;
     test_search();
     test_search_edges();
+    test_search_unreadable_directory();
     test_search_snapshot_symlink_parent();
     test_replace_text();
     test_replace_file();
