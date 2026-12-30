@@ -23,9 +23,10 @@ void devedit_appearance_append_css(GString *css,
         " padding: 12px 12px 8px 12px; }\n"
         ".devedit-explorer button { background-image: none; background-color: transparent;"
         " border: 1px solid transparent; border-radius: 5px; padding: 3px 6px; color: %s; }\n"
-        ".devedit-explorer button:hover { background-color: %s; color: %s; }\n",
+        ".devedit-explorer button:hover { background-color: %s; color: %s; }\n"
+        ".devedit-explorer button:checked { background-color: %s; border-color: %s; color: %s; }\n",
         p->surface, p->text, p->surface, p->text, p->hover, p->overlay, p->text,
-        p->muted, p->muted, p->hover, p->text);
+        p->muted, p->muted, p->hover, p->text, p->overlay, p->border, p->accent);
 
     g_string_append_printf(css,
         ".devedit-activity { background-color: %s; border-right: 1px solid %s;"

@@ -20,6 +20,8 @@ static void test_append_css(void)
     devedit_appearance_append_css(css, &p);
 
     CHECK(strstr(css->str, ".devedit-explorer") != NULL, "explorer rules present");
+    CHECK(strstr(css->str, ".devedit-explorer button:checked") != NULL,
+          "explorer toggle active state is styled");
     CHECK(strstr(css->str, ".devedit-activity") != NULL, "activity rules present");
     CHECK(strstr(css->str, ".devedit-tabs") != NULL, "tabs rules present");
     CHECK(strstr(css->str, ".devedit-status") != NULL, "status rules present");
