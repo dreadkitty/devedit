@@ -8,7 +8,8 @@ networking, no shell execution, no telemetry.
 
 - Syntax highlighting for many languages, with 10 built-in themes (dark and light)
 - Tabs, split view, and a workspace folder explorer
-- Workspace-wide search, including unsaved open documents
+- Workspace-wide search, including unsaved open documents, with optional
+  regular-expression mode
 - Find & replace with whole-word and regular-expression modes
 - Quick Open (Ctrl+P) and a command palette (Ctrl+Shift+P)
 - Bookmarks for quick navigation (F2 to toggle, F2 again to remove)

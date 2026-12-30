@@ -26,6 +26,41 @@ static GtkWidget *find_by_type(GtkWidget *root, GType type)
     return found;
 }
 
+static GtkWidget *find_status(GtkWidget *panel);
+
+static GtkWidget *find_toggle_by_label(GtkWidget *root, const gchar *label)
+{
+    if (root == NULL) return NULL;
+    if (GTK_IS_TOGGLE_BUTTON(root) &&
+        g_strcmp0(gtk_button_get_label(GTK_BUTTON(root)), label) == 0)
+        return root;
+    if (!GTK_IS_CONTAINER(root)) return NULL;
+    GList *children = gtk_container_get_children(GTK_CONTAINER(root));
+    GtkWidget *found = NULL;
+    for (GList *l = children; l != NULL; l = l->next) {
+        found = find_toggle_by_label(l->data, label);
+        if (found != NULL) break;
+    }
+    g_list_free(children);
+    return found;
+}
+
+static gboolean wait_for_error(GtkWidget *panel)
+{
+    GtkWidget *status = find_status(panel);
+    for (guint i = 0; i < 100; i++) {
+        while (g_main_context_pending(NULL))
+            g_main_context_iteration(NULL, FALSE);
+        if (status != NULL) {
+            const gchar *t = gtk_label_get_text(GTK_LABEL(status));
+            if (t != NULL && strstr(t, "Invalid regular expression") != NULL)
+                return TRUE;
+        }
+        g_usleep(50000);
+    }
+    return FALSE;
+}
+
 static GtkWidget *find_status(GtkWidget *panel)
 {
     GList *children = gtk_container_get_children(GTK_CONTAINER(panel));
@@ -123,6 +158,21 @@ static void test_search(void)
     CHECK(status != NULL &&
           strstr(gtk_label_get_text(GTK_LABEL(status)), "No matches") != NULL,
           "case-sensitive search finds no matches");
+
+    GtkWidget *regex_btn = find_toggle_by_label(panel, ".*");
+    CHECK(regex_btn != NULL, "find regex toggle");
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(regex_btn), TRUE);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(case_btn), FALSE);
+    gtk_entry_set_text(GTK_ENTRY(entry), "h.l+o");
+    CHECK(wait_for_results(panel), "regex search completed");
+    if (tree != NULL) {
+        GtkTreeModel *model = gtk_tree_view_get_model(GTK_TREE_VIEW(tree));
+        CHECK(count_top_rows(model) == 2, "regex matches grouped into two files");
+        CHECK(count_match_rows(model) == 2, "regex matched two lines");
+    }
+
+    gtk_entry_set_text(GTK_ENTRY(entry), "([");
+    CHECK(wait_for_error(panel), "invalid regex is reported");
 
     gtk_widget_destroy(panel);
     g_object_unref(panel);
