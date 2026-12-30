@@ -1,5 +1,9 @@
+#define _POSIX_C_SOURCE 200809L
+
 #include <gtk/gtk.h>
 #include <glib/gstdio.h>
+
+#include <unistd.h>
 
 #include "workspace.h"
 
@@ -19,7 +23,7 @@ static void test_workspace_root_policy(void)
     g_autofree gchar *target = g_build_filename(base, "target", NULL);
     g_autofree gchar *link = g_build_filename(base, "workspace-link", NULL);
     CHECK(g_mkdir(target, 0700) == 0, "create target directory");
-    CHECK(g_symlink(target, link) == 0, "create directory symlink");
+    CHECK(symlink(target, link) == 0, "create directory symlink");
 
     WorkspaceExplorer *explorer = workspace_explorer_new(NULL, NULL, NULL);
     CHECK(explorer != NULL, "create workspace explorer");
