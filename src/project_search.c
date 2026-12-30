@@ -372,11 +372,15 @@ static gchar *snapshot_path_for_root(const gchar *root, const gchar *path)
     g_autofree gchar *real_path = canonical_existing_path(path);
     if (root == NULL) return g_steal_pointer(&real_path);
     g_autofree gchar *real_root = canonical_existing_path(root);
-    g_autoptr(GFile) root_file = g_file_new_for_path(real_root);
-    g_autoptr(GFile) path_file = g_file_new_for_path(real_path);
-    g_autofree gchar *relative = g_file_get_relative_path(root_file, path_file);
+    GFile *root_file = g_file_new_for_path(real_root);
+    GFile *path_file = g_file_new_for_path(real_path);
+    gchar *relative = g_file_get_relative_path(root_file, path_file);
+    g_object_unref(root_file);
+    g_object_unref(path_file);
     if (relative == NULL) return g_steal_pointer(&real_path);
-    return g_build_filename(root, relative, NULL);
+    gchar *mapped = g_build_filename(root, relative, NULL);
+    g_free(relative);
+    return mapped;
 }
 
 static gboolean stat_same_file(const struct stat *a, const struct stat *b)
