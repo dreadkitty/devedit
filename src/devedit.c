@@ -1964,6 +1964,7 @@ static gboolean on_draw_indent_guides(GtkWidget *widget, cairo_t *cr,
             else
                 break;
             if (!gtk_text_iter_forward_char(&scan)) break;
+            if (columns >= 256u) break;
         }
 
         for (guint level = tab_width; level <= columns && level <= 256u;
