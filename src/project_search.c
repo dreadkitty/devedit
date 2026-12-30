@@ -272,8 +272,10 @@ static void search_finished(GObject *source, GAsyncResult *result, gpointer data
                            COL_LINE, match->line, -1);
     }
     gtk_tree_view_expand_all(GTK_TREE_VIEW(state->tree));
-    g_autofree gchar *summary = g_strdup_printf("%u lines in %u files%s",
-        results->matches->len, files, results->truncated ? " (limit reached)" : "");
+    g_autofree gchar *summary = results->matches->len == 0
+        ? g_strdup("No matches")
+        : g_strdup_printf("%u lines in %u files%s",
+            results->matches->len, files, results->truncated ? " (limit reached)" : "");
     gtk_label_set_text(GTK_LABEL(state->status), summary);
     results_free(results);
 }
