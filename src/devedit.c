@@ -1231,6 +1231,7 @@ struct _Doc {
     gint encoding, newline;
     gboolean indent_spaces;
     guint indent_width;
+    guint64 edit_gen, save_gen;
     gchar *path;
     gchar *label;
     GtkWidget *tab_label;
@@ -1394,6 +1395,13 @@ static void on_modified_changed(GtkTextBuffer *b, gpointer data)
     if (d->detached) return;
     update_tab_label(d);
     if (current_doc() == d) refresh_ui();
+}
+
+static void on_buffer_changed(GtkTextBuffer *b, gpointer data)
+{
+    (void)b;
+    Doc *d = data;
+    d->edit_gen++;
 }
 
 static void update_position_label(Doc *d)
@@ -1789,6 +1797,8 @@ static Doc *doc_new(const char *path, const char *label)
     apply_doc_theme(d);
     g_signal_connect(d->buffer, "modified-changed",
                      G_CALLBACK(on_modified_changed), d);
+    g_signal_connect(d->buffer, "changed",
+                     G_CALLBACK(on_buffer_changed), d);
     g_signal_connect(d->buffer, "mark-set", G_CALLBACK(on_mark_set), d);
     g_signal_connect(d->view, "notify::overwrite", G_CALLBACK(on_overwrite), d);
     g_signal_connect(d->view, "key-press-event", G_CALLBACK(on_pair_key), NULL);
@@ -2228,7 +2238,8 @@ static void save_done_cb(GObject *source, GAsyncResult *result, gpointer data)
                 gtk_source_file_set_location(d->sfile, gf);
                 recent_push(d->path);
             }
-            gtk_text_buffer_set_modified(GTK_TEXT_BUFFER(d->buffer), FALSE);
+            if (d->edit_gen == d->save_gen)
+                gtk_text_buffer_set_modified(GTK_TEXT_BUFFER(d->buffer), FALSE);
         }
     } else if (!d->detached &&
                !g_error_matches(err, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
@@ -2297,6 +2308,7 @@ static void start_save(Doc *d, const char *target, gboolean is_as,
     }
     g_free(text);
     text = transformed;
+    d->save_gen = d->edit_gen;
     SaveRequest *req = g_new0(SaveRequest, 1);
     req->path = g_strdup(target);
     req->text = text;
