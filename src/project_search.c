@@ -772,11 +772,11 @@ static void replace_finished(GObject *source, GAsyncResult *result, gpointer dat
     g_autofree gchar *summary = NULL;
     if (results->files_modified == 0) {
         if (results->open_files_skipped > 0 && results->files_skipped > 0)
-            summary = g_strdup("No files changed; open documents and unsupported/changed files were skipped");
+            summary = g_strdup("No files changed; open documents and other files were skipped");
         else if (results->open_files_skipped > 0)
             summary = g_strdup("No files changed; open documents were skipped");
         else if (results->files_skipped > 0)
-            summary = g_strdup("No files changed; unsupported/changed files were skipped");
+            summary = g_strdup("No files changed; other files were skipped");
         else
             summary = g_strdup("No matches to replace");
     } else {
@@ -786,7 +786,7 @@ static void replace_finished(GObject *source, GAsyncResult *result, gpointer dat
         if (results->open_files_skipped > 0)
             g_string_append(message, "; open documents skipped");
         if (results->files_skipped > 0)
-            g_string_append(message, "; unsupported/changed files skipped");
+            g_string_append(message, "; other files skipped");
         summary = g_string_free(message, FALSE);
     }
     if (results->scan_limit_reached) {
