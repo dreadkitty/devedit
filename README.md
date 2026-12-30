@@ -11,6 +11,7 @@ networking, no shell execution, no telemetry.
 - Workspace-wide search, including unsaved open documents
 - Find & replace with whole-word and regular-expression modes
 - Quick Open (Ctrl+P) and a command palette (Ctrl+Shift+P)
+- Bookmarks for quick navigation (F2 to toggle, F2 again to remove)
 - Safe file I/O: atomic saves, external-change detection, permission and
   ownership preservation, optional backups
 - Encoding and line-ending preservation: UTF-8 (with/without BOM), UTF-16

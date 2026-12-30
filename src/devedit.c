@@ -34,6 +34,7 @@
 #include "project_search.h"
 #include "file_index.h"
 #include "document_text.h"
+#include "bookmarks.h"
 
 #define DEVEDIT_MAX_FILE_SIZE ((gsize)50u * 1024u * 1024u)
 #define DEVEDIT_HUGE_SIZE     ((gsize)5u * 1024u * 1024u)
@@ -1208,6 +1209,7 @@ struct _Doc {
     GtkSourceBuffer *buffer;
     GtkSourceFile *sfile;
     GtkSourceSearchContext *search;
+    DevBookmarks *bookmarks;
     GtkSourceSearchSettings *sset;
     GCancellable *cancel;
     gboolean io_busy, saving, detached, huge, mixed_nl;
@@ -1310,6 +1312,10 @@ static void cmd_match_bracket(Doc *d);
 static void cmd_toggle_readonly(Doc *d);
 static void cmd_count_words(Doc *d);
 static void cmd_select_all(Doc *d);
+static void cmd_toggle_bookmark(Doc *d);
+static void cmd_bookmark_next(Doc *d, gboolean forward);
+static void cmd_show_bookmarks(Doc *d);
+static void cmd_clear_bookmarks(Doc *d);
 static void cmd_open_line(Doc *d, gboolean above);
 static void cmd_search_word_at_cursor(void);
 static void on_theme_selected(GtkCheckMenuItem *item, gpointer data);
@@ -1349,6 +1355,7 @@ static void doc_unref(Doc *d)
     if (d->search != NULL)
         g_signal_handlers_disconnect_by_data(d->search, d);
     g_clear_object(&d->view);
+    dev_bookmarks_free(d->bookmarks);
     g_clear_object(&d->buffer);
     g_clear_object(&d->sfile);
     g_clear_object(&d->search);
@@ -1733,6 +1740,7 @@ static Doc *doc_new(const char *path, const char *label)
     d->path = path ? g_strdup(path) : NULL;
     d->label = g_strdup(label);
     d->buffer = gtk_source_buffer_new(NULL);
+    d->bookmarks = dev_bookmarks_new(GTK_TEXT_BUFFER(d->buffer));
     gtk_source_buffer_set_implicit_trailing_newline(d->buffer, FALSE);
     d->sfile = gtk_source_file_new();
     d->sset = gtk_source_search_settings_new();
@@ -3169,6 +3177,84 @@ static void cmd_select_all(Doc *d)
     gtk_text_buffer_select_range(b, &s, &e);
 }
 
+static void cmd_toggle_bookmark(Doc *d)
+{
+    if (d == NULL || d->io_busy) return;
+    dev_bookmarks_toggle(d->bookmarks);
+}
+
+static void cmd_bookmark_next(Doc *d, gboolean forward)
+{
+    if (d == NULL || d->io_busy) return;
+    if (dev_bookmarks_next(d->bookmarks, forward)) {
+        gtk_text_view_scroll_to_mark(GTK_TEXT_VIEW(d->view),
+            gtk_text_buffer_get_insert(GTK_TEXT_BUFFER(d->buffer)),
+            0.25, FALSE, 0.0, 0.0);
+    }
+}
+
+static void cmd_clear_bookmarks(Doc *d)
+{
+    if (d == NULL || d->io_busy) return;
+    dev_bookmarks_clear(d->bookmarks);
+}
+
+static void on_bookmark_row_activated(GtkListBox *box, GtkListBoxRow *row,
+                                      gpointer data)
+{
+    (void)box;
+    GtkWidget *dlg = GTK_WIDGET(data);
+    Doc *d = current_doc();
+    if (row != NULL && d != NULL) {
+        gint line = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "bookmark-line"));
+        d->jump_line = line;
+        apply_jump(d);
+        update_position_label(d);
+    }
+    gtk_dialog_response(GTK_DIALOG(dlg), GTK_RESPONSE_CLOSE);
+}
+
+static void cmd_show_bookmarks(Doc *d)
+{
+    if (d == NULL) return;
+    GArray *lines = g_array_new(FALSE, FALSE, sizeof(gint));
+    dev_bookmarks_lines(d->bookmarks, lines);
+    if (lines->len == 0) {
+        g_array_free(lines, TRUE);
+        show_error_dialog("No Bookmarks", "Toggle a bookmark with F2 first.");
+        return;
+    }
+    GtkWidget *dlg = gtk_dialog_new_with_buttons("Bookmarks", GTK_WINDOW(app.window),
+        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+        "_Close", GTK_RESPONSE_CLOSE, NULL);
+    GtkWidget *list = gtk_list_box_new();
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(list), GTK_SELECTION_BROWSE);
+    for (guint i = 0; i < lines->len; i++) {
+        gint line = g_array_index(lines, gint, i);
+        g_autofree gchar *label = g_strdup_printf("Line %d", line);
+        GtkWidget *row = gtk_list_box_row_new();
+        GtkWidget *l = gtk_label_new(label);
+        gtk_label_set_xalign(GTK_LABEL(l), 0.0f);
+        gtk_widget_set_margin_start(l, 12);
+        gtk_widget_set_margin_end(l, 12);
+        gtk_widget_set_margin_top(l, 6);
+        gtk_widget_set_margin_bottom(l, 6);
+        gtk_container_add(GTK_CONTAINER(row), l);
+        g_object_set_data(G_OBJECT(row), "bookmark-line", GINT_TO_POINTER(line));
+        gtk_container_add(GTK_CONTAINER(list), row);
+    }
+    g_array_free(lines, TRUE);
+    GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
+    gtk_container_add(GTK_CONTAINER(scroll), list);
+    gtk_widget_set_size_request(scroll, 240, 160);
+    gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dlg))),
+                       scroll, TRUE, TRUE, 0);
+    g_signal_connect(list, "row-activated", G_CALLBACK(on_bookmark_row_activated), dlg);
+    gtk_widget_show_all(dlg);
+    gtk_dialog_run(GTK_DIALOG(dlg));
+    gtk_widget_destroy(dlg);
+}
+
 static void cmd_open_line(Doc *d, gboolean above)
 {
     if (d->io_busy) return;
@@ -3786,6 +3872,7 @@ static void show_shortcuts(void)
         { "Ctrl+Tab / Ctrl+Shift+Tab", "Next / previous tab" },
         { "Ctrl+PageUp / Ctrl+PageDown", "Previous / next tab" },
         { "Ctrl++ / Ctrl+- / Ctrl+0", "Zoom in / out / reset" },
+        { "F2", "Toggle bookmark" },
         { "F5", "Reload from disk" },
         { "F11", "Toggle fullscreen" },
         { "F1", "This help" },
@@ -3860,6 +3947,11 @@ static void p_match(void)   { Doc *d = current_doc(); if (d) cmd_match_bracket(d
 static void p_readonly(void){ Doc *d = current_doc(); if (d) cmd_toggle_readonly(d); }
 static void p_count_words(void){ Doc *d = current_doc(); if (d) cmd_count_words(d); }
 static void p_select_all(void) { Doc *d = current_doc(); if (d) cmd_select_all(d); }
+static void p_toggle_bookmark(void) { Doc *d = current_doc(); if (d) cmd_toggle_bookmark(d); }
+static void p_bookmark_next(void)   { Doc *d = current_doc(); if (d) cmd_bookmark_next(d, TRUE); }
+static void p_bookmark_prev(void)   { Doc *d = current_doc(); if (d) cmd_bookmark_next(d, FALSE); }
+static void p_show_bookmarks(void)  { Doc *d = current_doc(); if (d) cmd_show_bookmarks(d); }
+static void p_clear_bookmarks(void) { Doc *d = current_doc(); if (d) cmd_clear_bookmarks(d); }
 static void p_open_above(void) { Doc *d = current_doc(); if (d) cmd_open_line(d, TRUE); }
 static void p_open_below(void) { Doc *d = current_doc(); if (d) cmd_open_line(d, FALSE); }
 static void p_up(void)         { Doc *d = current_doc(); if (d) cmd_move_line(d, -1); }
@@ -3913,6 +4005,11 @@ static const PaletteCmd palette_cmds[] = {
     { "Go to Matching Bracket", "Edit", "", p_match },
     { "Count Words", "Edit", "", p_count_words },
     { "Select All", "Edit", "Ctrl+A", p_select_all },
+    { "Toggle Bookmark", "Edit", "F2", p_toggle_bookmark },
+    { "Next Bookmark", "Edit", "", p_bookmark_next },
+    { "Previous Bookmark", "Edit", "", p_bookmark_prev },
+    { "Show Bookmarks", "Edit", "", p_show_bookmarks },
+    { "Clear Bookmarks", "Edit", "", p_clear_bookmarks },
     { "Insert Line Above",   "Edit",   "Ctrl+Shift+Enter", p_open_above },
     { "Insert Line Below",   "Edit",   "Ctrl+Enter",   p_open_below },
     { "Move Line Up",        "Edit",   "Alt+Up",       p_up },
@@ -4199,6 +4296,11 @@ static void cb_match_bracket(GtkWidget *w, gpointer d){ (void)w; (void)d; Doc *d
 static void cb_readonly(GtkWidget *w, gpointer d)     { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_toggle_readonly(doc); }
 static void cb_count_words(GtkWidget *w, gpointer d)  { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_count_words(doc); }
 static void cb_select_all(GtkWidget *w, gpointer d)   { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_select_all(doc); }
+static void cb_toggle_bookmark(GtkWidget *w, gpointer d)  { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_toggle_bookmark(doc); }
+static void cb_bookmark_next(GtkWidget *w, gpointer d)    { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_bookmark_next(doc, TRUE); }
+static void cb_bookmark_prev(GtkWidget *w, gpointer d)    { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_bookmark_next(doc, FALSE); }
+static void cb_show_bookmarks(GtkWidget *w, gpointer d)   { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_show_bookmarks(doc); }
+static void cb_clear_bookmarks(GtkWidget *w, gpointer d)  { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_clear_bookmarks(doc); }
 static void cb_open_above(GtkWidget *w, gpointer d) { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_open_line(doc, TRUE); }
 static void cb_open_below(GtkWidget *w, gpointer d) { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_open_line(doc, FALSE); }
 static void cb_move_up(GtkWidget *w, gpointer d)    { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_move_line(doc, -1); }
@@ -4679,6 +4781,15 @@ static void build_ui(void)
     add_menu_item(edit_menu, "Kill Line to _Start", 0, 0, G_CALLBACK(cb_kill_backward), NULL);
     add_menu_item(edit_menu, "Go to Matching _Bracket", 0, 0, G_CALLBACK(cb_match_bracket), NULL);
     add_menu_item(edit_menu, "Count _Words", 0, 0, G_CALLBACK(cb_count_words), NULL);
+    GtkWidget *bm_item = gtk_menu_item_new_with_mnemonic("Bookmarks");
+    GtkWidget *bm_menu = gtk_menu_new();
+    gtk_menu_item_set_submenu(GTK_MENU_ITEM(bm_item), bm_menu);
+    add_menu_item(bm_menu, "_Toggle Bookmark", GDK_KEY_F2, 0, G_CALLBACK(cb_toggle_bookmark), NULL);
+    add_menu_item(bm_menu, "_Next Bookmark", 0, 0, G_CALLBACK(cb_bookmark_next), NULL);
+    add_menu_item(bm_menu, "_Previous Bookmark", 0, 0, G_CALLBACK(cb_bookmark_prev), NULL);
+    add_menu_item(bm_menu, "_Show Bookmarks...", 0, 0, G_CALLBACK(cb_show_bookmarks), NULL);
+    add_menu_item(bm_menu, "_Clear Bookmarks", 0, 0, G_CALLBACK(cb_clear_bookmarks), NULL);
+    gtk_menu_shell_append(GTK_MENU_SHELL(edit_menu), bm_item);
     add_menu_item(edit_menu, "Insert Line _Above", GDK_KEY_Return,
                   GDK_CONTROL_MASK | GDK_SHIFT_MASK, G_CALLBACK(cb_open_above), NULL);
     add_menu_item(edit_menu, "Insert Line _Below", GDK_KEY_Return,

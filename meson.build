@@ -13,6 +13,7 @@ devedit = executable('devedit',
   sources: files(
     'src/devedit.c',
     'src/appearance.c',
+    'src/bookmarks.c',
     'src/document_text.c',
     'src/edit_commands.c',
     'src/file_index.c',
@@ -33,3 +34,17 @@ edit_commands_test = executable('edit-commands-test',
 )
 
 test('edit-commands', edit_commands_test)
+
+bookmarks_test = executable('bookmarks-test',
+  sources: files('tests/bookmarks_test.c', 'src/bookmarks.c'),
+  dependencies: deps,
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('bookmarks', bookmarks_test)
+
+install_data('devedit.desktop',
+  install_dir: get_option('datadir') / 'applications')
+install_data('devedit.svg',
+  install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'apps')
