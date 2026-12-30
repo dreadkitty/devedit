@@ -27,4 +27,29 @@ gboolean dev_edit_join_lines(GtkTextBuffer *buffer);
  * document when there is no selection. Returns TRUE when anything changed. */
 gboolean dev_edit_trim_trailing(GtkTextBuffer *buffer);
 
+typedef enum {
+    DEV_EDIT_CASE_UPPER,
+    DEV_EDIT_CASE_LOWER,
+    DEV_EDIT_CASE_TITLE
+} DevEditCaseMode;
+
+/* Convert the case of the selection, or of the word at the cursor when there
+ * is no selection. Title mode capitalizes the first letter of each word and
+ * lowercases the rest. Returns FALSE when there is nothing to convert. */
+gboolean dev_edit_change_case(GtkTextBuffer *buffer, DevEditCaseMode mode);
+
+/* Sort the selected lines, or the whole document when there is no selection,
+ * in natural string order. Returns FALSE when there is nothing to sort. */
+gboolean dev_edit_sort_lines(GtkTextBuffer *buffer);
+
+/* Delete from the start of the line to the cursor. If the cursor is already
+ * at the start of the line, deletes the previous line break instead.
+ * Returns FALSE when there is nothing to delete. */
+gboolean dev_edit_kill_line_backward(GtkTextBuffer *buffer);
+
+/* Find the bracket matching the bracket at (or just before) the cursor and
+ * store its position in match. Strings and comments are skipped. Returns
+ * FALSE when no match exists. */
+gboolean dev_edit_find_matching_bracket(GtkTextBuffer *buffer, GtkTextIter *match);
+
 #endif
