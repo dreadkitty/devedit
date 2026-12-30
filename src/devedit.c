@@ -1436,6 +1436,7 @@ typedef struct {
     GtkWidget *explore_button, *search_button;
     GtkWidget *editor_paned, *split_scroll;
     Doc *split_doc;
+    GtkWidget *split_view;
     WorkspaceExplorer *explorer;
     GtkWidget *pos_label, *enc_label, *nl_label, *ins_label, *lang_label, *indent_label;
     GtkWidget *warn_bar, *warn_label;
@@ -3710,6 +3711,8 @@ static void cmd_toggle_readonly(Doc *d)
     if (d->io_busy || d->view == NULL) return;
     d->read_only = !d->read_only;
     gtk_text_view_set_editable(GTK_TEXT_VIEW(d->view), !d->read_only);
+    if (app.split_doc == d && app.split_view != NULL)
+        gtk_text_view_set_editable(GTK_TEXT_VIEW(app.split_view), !d->read_only);
     refresh_ui();
 }
 
@@ -5163,6 +5166,7 @@ static void close_split(void)
     GtkWidget *split = app.split_scroll;
     app.split_scroll = NULL;
     app.split_doc = NULL;
+    app.split_view = NULL;
     gtk_container_remove(GTK_CONTAINER(app.editor_paned), split);
 }
 
@@ -5210,9 +5214,12 @@ static void on_split(GtkWidget *widget, gpointer data)
     gtk_source_view_set_insert_spaces_instead_of_tabs(GTK_SOURCE_VIEW(view), d->indent_spaces);
     gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(view),
         prefs.wrap && !d->huge ? GTK_WRAP_WORD_CHAR : GTK_WRAP_NONE);
+    /* The split shares the buffer, so it must honour read-only as well. */
+    gtk_text_view_set_editable(GTK_TEXT_VIEW(view), !d->read_only);
     g_signal_connect(view, "key-press-event", G_CALLBACK(on_pair_key), NULL);
     gtk_container_add(GTK_CONTAINER(scroll), view);
     gtk_box_pack_start(GTK_BOX(box), scroll, TRUE, TRUE, 0);
+    app.split_view = view;
     GtkWidget *main_scroll = gtk_widget_get_ancestor(d->view, GTK_TYPE_SCROLLED_WINDOW);
     if (main_scroll != NULL) {
         GtkAdjustment *main_adj =
