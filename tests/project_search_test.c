@@ -147,6 +147,8 @@ static void test_search(void)
           strstr(gtk_label_get_text(GTK_LABEL(status)), "Open a folder to search") != NULL,
           "reject symlink workspace root");
     devedit_project_search_set_root(panel, dir);
+    /* A rejected replacement must not discard the active workspace. */
+    devedit_project_search_set_root(panel, link);
     GtkWidget *entry = find_by_type(panel, GTK_TYPE_ENTRY);
     CHECK(entry != NULL, "find search entry");
     gtk_entry_set_text(GTK_ENTRY(entry), "hello");
