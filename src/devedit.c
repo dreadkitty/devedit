@@ -6308,11 +6308,19 @@ static void build_ui(void)
     devedit_appearance_add_class(brand, "devedit-brand");
     gtk_box_pack_start(GTK_BOX(topbar), brand, FALSE, FALSE, 4);
     GtkWidget *folder_button = gtk_button_new_with_label("Open Folder");
+    gtk_button_set_image(GTK_BUTTON(folder_button),
+        gtk_image_new_from_icon_name("folder-open-symbolic", GTK_ICON_SIZE_BUTTON));
+    gtk_button_set_always_show_image(GTK_BUTTON(folder_button), TRUE);
     gtk_widget_set_tooltip_text(folder_button, "Open a local workspace folder");
+    atk_object_set_name(gtk_widget_get_accessible(folder_button), "Open Folder");
     g_signal_connect(folder_button, "clicked", G_CALLBACK(on_open_folder), NULL);
     gtk_box_pack_start(GTK_BOX(topbar), folder_button, FALSE, FALSE, 0);
-    GtkWidget *command_button = gtk_button_new_with_label("Commands");
+    GtkWidget *command_button = gtk_button_new_with_label("Command Palette");
+    gtk_button_set_image(GTK_BUTTON(command_button),
+        gtk_image_new_from_icon_name("system-run-symbolic", GTK_ICON_SIZE_BUTTON));
+    gtk_button_set_always_show_image(GTK_BUTTON(command_button), TRUE);
     gtk_widget_set_tooltip_text(command_button, "Command palette (Ctrl+Shift+P)");
+    atk_object_set_name(gtk_widget_get_accessible(command_button), "Command Palette");
     g_signal_connect(command_button, "clicked", G_CALLBACK(cb_palette), NULL);
     gtk_box_pack_end(GTK_BOX(topbar), command_button, FALSE, FALSE, 0);
     app.save_btn = gtk_button_new_from_icon_name("document-save-symbolic", GTK_ICON_SIZE_MENU);
