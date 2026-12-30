@@ -526,6 +526,19 @@ static void save_thread(GTask *task, gpointer source, gpointer task_data,
                 goto fail;
             }
         }
+    } else {
+        /* Do not overwrite a file another process created while this new
+         * document was being written to its temporary file. */
+        struct stat st2;
+        if (lstat(req->path, &st2) == 0) {
+            g_set_error(&err, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE,
+                        "File was created by another program: %s", req->path);
+            goto fail;
+        }
+        if (errno != ENOENT) {
+            set_errno_error(&err, errno, "Cannot re-stat new save target", req->path);
+            goto fail;
+        }
     }
     if (g_cancellable_set_error_if_cancelled(cancellable, &err)) goto fail;
     if (g_rename(tmpl, req->path) != 0) {
