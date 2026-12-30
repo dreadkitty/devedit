@@ -417,6 +417,8 @@ static void test_replace_file(void)
     CHECK(g_file_set_contents(f1, "hello world\nhello again\n", -1, &error), "write a.txt");
     CHECK(g_file_set_contents(f2, "nothing here\n", -1, &error), "write b.txt");
     CHECK(g_chmod(f1, 0750) == 0, "chmod a.txt");
+    struct stat before = {0};
+    CHECK(g_stat(f1, &before) == 0, "stat original ownership");
 
     guint count = 0;
     gboolean skipped = FALSE;
@@ -431,6 +433,8 @@ static void test_replace_file(void)
     g_clear_pointer(&contents, g_free);
     struct stat st;
     CHECK(g_stat(f1, &st) == 0 && (st.st_mode & 0777) == 0750, "permission bits preserved");
+    CHECK(st.st_uid == before.st_uid && st.st_gid == before.st_gid,
+          "owner and group are preserved");
 
     CHECK(!devedit_project_replace_file(f2, "hello", "hi", TRUE, FALSE,
                                         &count, &skipped, &error),
