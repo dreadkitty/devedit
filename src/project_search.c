@@ -60,6 +60,7 @@ typedef struct {
     guint occurrences;
     guint files_modified;
     guint files_skipped;
+    gboolean scan_limit_reached;
     GPtrArray *errors;
 } ReplaceResults;
 
@@ -726,6 +727,12 @@ static void replace_finished(GObject *source, GAsyncResult *result, gpointer dat
         summary = g_strdup_printf("Replaced %u occurrence(s) in %u file(s)%s",
             results->occurrences, results->files_modified,
             results->files_skipped > 0 ? "; open files skipped" : "");
+    }
+    if (results->scan_limit_reached) {
+        g_autofree gchar *limited = g_strdup_printf(
+            "%s; workspace scan limit reached", summary);
+        g_free(g_steal_pointer(&summary));
+        summary = g_steal_pointer(&limited);
     }
     if (results->errors->len > 0) {
         g_autofree gchar *with_errors = g_strdup_printf(
