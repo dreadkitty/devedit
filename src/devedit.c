@@ -1255,6 +1255,67 @@ static gboolean t_readonly_save_as_preserves_source(const char *dir)
     return ok;
 }
 
+static gboolean t_mid_save_race(const char *dir)
+{
+    const char *name = "mid-save replacement race (preload)";
+    gboolean ok = TRUE;
+    if (g_getenv("DEVEDIT_RACE_TEST") == NULL) {
+        g_print("  [skip] %s: exercised by the save-race meson test\n", name);
+        return TRUE;
+    }
+    g_autofree gchar *p = g_build_filename(dir, "race.txt", NULL);
+    g_autofree gchar *repl = g_build_filename(dir, "race-repl.txt", NULL);
+    g_autoptr(GError) e = NULL;
+    CHECK(fixture_write(p, "same\n", 5), "fixture");
+    struct stat st = {0};
+    CHECK(g_stat(p, &st) == 0, "stat target");
+    CHECK(fixture_write(repl, "same\n", 5), "replacement fixture");
+    struct timespec ts[2];
+    ts[0] = st.st_atim; ts[1] = st.st_mtim;
+    CHECK(utimensat(AT_FDCWD, repl, ts, 0) == 0, "match replacement mtime");
+
+    /* The preload shim swaps in a different inode (same size and mtime)
+     * during the temporary file's fsync, i.e. after the initial stat and
+     * before the pre-rename recheck. */
+    setenv("DEVEDIT_RACE_SRC", repl, 1);
+    setenv("DEVEDIT_RACE_DST", p, 1);
+    SaveRequest *req = mk_req(p, "new\n", ENC_UTF8, FALSE, NL_LF, TRUE, NULL, FALSE);
+    req->mtime_sec = stat_sec(&st);
+    req->mtime_nsec = (guint64)st.st_mtim.tv_nsec;
+    req->fsize = (guint64)st.st_size;
+    g_autofree SaveResult *sr = save_sync(req, &e);
+    unsetenv("DEVEDIT_RACE_SRC");
+    unsetenv("DEVEDIT_RACE_DST");
+    CHECK(!g_file_test(repl, G_FILE_TEST_EXISTS), "race interposer fired");
+    CHECK(sr == NULL && g_error_matches(e, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE),
+          "mid-save replacement is rejected");
+    g_clear_error(&e);
+
+    /* The _Overwrite retry clears check_mtime. Arm the shim again so the
+     * target is replaced once more during the retry itself: the retry's
+     * fresh initial stat would otherwise mask the consent gating. */
+    g_autofree gchar *repl2 = g_build_filename(dir, "race-repl2.txt", NULL);
+    CHECK(fixture_write(repl2, "same\n", 5), "second replacement fixture");
+    CHECK(utimensat(AT_FDCWD, repl2, ts, 0) == 0, "match second replacement mtime");
+    setenv("DEVEDIT_RACE_SRC", repl2, 1);
+    setenv("DEVEDIT_RACE_DST", p, 1);
+    g_clear_pointer(&sr, g_free);
+    sr = save_sync(mk_req(p, "new\n", ENC_UTF8, FALSE, NL_LF, FALSE, NULL, FALSE), &e);
+    unsetenv("DEVEDIT_RACE_SRC");
+    unsetenv("DEVEDIT_RACE_DST");
+    CHECK(!g_file_test(repl2, G_FILE_TEST_EXISTS), "race interposer fired on retry");
+    CHECK(sr != NULL, "overwrite retry succeeds after replacement");
+    g_clear_error(&e);
+    g_autofree gchar *content = NULL;
+    gsize len = 0;
+    CHECK(g_file_get_contents(p, &content, &len, NULL) && len == 4 &&
+          memcmp(content, "new\n", 4) == 0, "retry wrote the buffer");
+    g_unlink(p);
+    g_unlink(repl);
+    g_unlink(repl2);
+    return ok;
+}
+
 static int run_selftests(void)
 {
     g_autoptr(GError) e = NULL;
@@ -1269,7 +1330,8 @@ static int run_selftests(void)
         t_fifo, t_external, t_mixed, t_newfile, t_backup, t_paste_eol,
         t_bom16be, t_mtime_ok, t_transform, t_word_count, t_mode_special,
         t_save_target_identity, t_new_save_target_no_replace,
-        t_overwrite_consent, t_readonly_save_as_preserves_source
+        t_overwrite_consent, t_readonly_save_as_preserves_source,
+        t_mid_save_race
     };
     int passed = 0, failed = 0;
     for (gsize i = 0; i < G_N_ELEMENTS(tests); i++) {
