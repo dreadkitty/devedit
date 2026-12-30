@@ -1,6 +1,6 @@
 project('devedit', 'c',
   version: '0.6.1',
-  license: 'MIT',
+  license: 'Apache-2.0',
   default_options: ['c_std=c11', 'warning_level=2'])
 
 deps = [
