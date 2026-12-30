@@ -17,6 +17,7 @@ networking, no shell execution, no telemetry.
 - Word-wise editing: Ctrl+Left/Right to move by word, Ctrl+Delete and
   Ctrl+Backspace to delete words
 - Bookmarks for quick navigation (F2 to toggle, F2 again to remove)
+- Live selection stats (words and characters) in the status bar
 - Per-document indent mode (Spaces/Tab and width) selectable from the status bar
 - Optional auto-save of modified files (every minute, off by default)
 - Safe file I/O: atomic saves, external-change detection, permission and

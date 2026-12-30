@@ -1416,10 +1416,12 @@ static void update_position_label(Doc *d)
     gtk_text_buffer_get_iter_at_mark(b, &it, gtk_text_buffer_get_insert(b));
     GtkTextIter s, e;
     if (gtk_text_buffer_get_selection_bounds(b, &s, &e)) {
-        gint n = gtk_text_iter_get_offset(&e) - gtk_text_iter_get_offset(&s);
-        g_autofree gchar *t = g_strdup_printf("Ln %d, Col %d  ·  %d sel",
+        g_autofree gchar *sel = gtk_text_buffer_get_text(b, &s, &e, FALSE);
+        gsize words = 0, chars = 0;
+        dev_document_count(sel, &words, &chars);
+        g_autofree gchar *t = g_strdup_printf("Ln %d, Col %d  ·  %zu words, %zu chars selected",
             gtk_text_iter_get_line(&it) + 1,
-            gtk_text_iter_get_line_offset(&it) + 1, n);
+            gtk_text_iter_get_line_offset(&it) + 1, words, chars);
         gtk_label_set_text(GTK_LABEL(app.pos_label), t);
     } else {
         g_autofree gchar *t = g_strdup_printf("Ln %d, Col %d",
@@ -1435,7 +1437,9 @@ static void on_mark_set(GtkTextBuffer *b, GtkTextIter *loc, GtkTextMark *mark,
     (void)loc;
     Doc *d = data;
     if (d->detached || current_doc() != d) return;
-    if (mark == gtk_text_buffer_get_insert(b)) update_position_label(d);
+    if (mark == gtk_text_buffer_get_insert(b) ||
+        mark == gtk_text_buffer_get_selection_bound(b))
+        update_position_label(d);
 }
 
 static void on_overwrite(GObject *obj, GParamSpec *pspec, gpointer data)
