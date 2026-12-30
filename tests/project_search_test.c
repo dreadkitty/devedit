@@ -2,6 +2,7 @@
 
 #include <gtk/gtk.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include <glib/gstdio.h>
 
 #include <string.h>
@@ -315,11 +316,115 @@ static void test_search_edges(void)
     g_free(dir);
 }
 
+static void test_replace_text(void)
+{
+    g_autoptr(GError) error = NULL;
+    guint count = 0;
+    g_autofree gchar *out = NULL;
+
+    out = devedit_project_replace_text("hello world hello", "hello", "hi",
+                                       TRUE, FALSE, &count, &error);
+    CHECK(out != NULL && g_strcmp0(out, "hi world hi") == 0, "plain replace all");
+    CHECK(count == 2, "plain replace count");
+
+    out = devedit_project_replace_text("Hello HELLO hello", "hello", "hi",
+                                       FALSE, FALSE, &count, &error);
+    CHECK(out != NULL && g_strcmp0(out, "hi hi hi") == 0, "caseless plain replace");
+    CHECK(count == 3, "caseless replace count");
+
+    out = devedit_project_replace_text("a.b axb", "a.b", "X",
+                                       TRUE, FALSE, &count, &error);
+    CHECK(out != NULL && g_strcmp0(out, "X axb") == 0, "plain query is literal");
+    CHECK(count == 1, "literal query count");
+
+    out = devedit_project_replace_text("path C:\\tmp", "C:\\tmp", "D:\\tmp",
+                                       TRUE, FALSE, &count, &error);
+    CHECK(out != NULL && g_strcmp0(out, "path D:\\tmp") == 0,
+          "backslash replacement stays literal");
+
+    out = devedit_project_replace_text("abc-123", "([a-z]+)-(\\d+)", "\\2-\\1",
+                                       TRUE, TRUE, &count, &error);
+    CHECK(out != NULL && g_strcmp0(out, "123-abc") == 0, "regex backreference");
+    CHECK(count == 1, "regex replace count");
+
+    out = devedit_project_replace_text("foo FOO", "foo", "x",
+                                       FALSE, TRUE, &count, &error);
+    CHECK(out != NULL && g_strcmp0(out, "x x") == 0, "caseless regex replace");
+
+    out = devedit_project_replace_text("hello", "hello", "", TRUE, FALSE, &count, &error);
+    CHECK(out != NULL && g_strcmp0(out, "") == 0 && count == 1,
+          "replace with empty string");
+
+    out = devedit_project_replace_text("hello", "zzz", "x", TRUE, FALSE, &count, &error);
+    CHECK(out != NULL && g_strcmp0(out, "hello") == 0 && count == 0,
+          "no match leaves text unchanged");
+
+    out = devedit_project_replace_text("hello", "([", "x", TRUE, TRUE, &count, &error);
+    CHECK(out == NULL && error != NULL, "invalid regex reports error");
+    g_clear_error(&error);
+}
+
+static void test_replace_file(void)
+{
+    g_autoptr(GError) error = NULL;
+    gchar *dir = g_dir_make_tmp("devedit-pr-test-XXXXXX", &error);
+    CHECK(dir != NULL, "create temp dir");
+    if (dir == NULL) return;
+    g_autofree gchar *f1 = g_build_filename(dir, "a.txt", NULL);
+    g_autofree gchar *f2 = g_build_filename(dir, "b.txt", NULL);
+    CHECK(g_file_set_contents(f1, "hello world\nhello again\n", -1, &error), "write a.txt");
+    CHECK(g_file_set_contents(f2, "nothing here\n", -1, &error), "write b.txt");
+    CHECK(g_chmod(f1, 0750) == 0, "chmod a.txt");
+
+    guint count = 0;
+    gboolean skipped = FALSE;
+    g_autofree gchar *contents = NULL;
+
+    CHECK(devedit_project_replace_file(f1, "hello", "hi", TRUE, FALSE,
+                                       &count, &skipped, &error),
+          "matching file rewritten");
+    CHECK(count == 2 && !skipped, "replace count and not skipped");
+    CHECK(g_file_get_contents(f1, &contents, NULL, &error), "read replaced file");
+    CHECK(g_strcmp0(contents, "hi world\nhi again\n") == 0, "file content replaced");
+    g_clear_pointer(&contents, g_free);
+    struct stat st;
+    CHECK(g_stat(f1, &st) == 0 && (st.st_mode & 0777) == 0750, "permission bits preserved");
+
+    CHECK(!devedit_project_replace_file(f2, "hello", "hi", TRUE, FALSE,
+                                        &count, &skipped, &error),
+          "no-match file not rewritten");
+    CHECK(count == 0 && !skipped, "no-match count zero");
+    CHECK(g_file_get_contents(f2, &contents, NULL, &error), "read b.txt");
+    CHECK(g_strcmp0(contents, "nothing here\n") == 0, "no-match file unchanged");
+    g_clear_pointer(&contents, g_free);
+
+    CHECK(!devedit_project_replace_file(f1, "([", "x", TRUE, TRUE,
+                                        &count, &skipped, &error),
+          "invalid regex fails");
+    CHECK(error != NULL, "invalid regex error set");
+    g_clear_error(&error);
+
+    CHECK(g_file_set_contents(f2, "Hello HELLO\n", -1, &error), "rewrite b.txt");
+    CHECK(devedit_project_replace_file(f2, "hello", "hi", FALSE, FALSE,
+                                       &count, &skipped, &error),
+          "caseless file replace");
+    CHECK(count == 2, "caseless file count");
+    CHECK(g_file_get_contents(f2, &contents, NULL, &error), "read b.txt again");
+    CHECK(g_strcmp0(contents, "hi hi\n") == 0, "caseless file content replaced");
+
+    g_unlink(f1);
+    g_unlink(f2);
+    g_rmdir(dir);
+    g_free(dir);
+}
+
 int main(int argc, char **argv)
 {
     if (!gtk_init_check(&argc, &argv)) return 77;
     test_search();
     test_search_edges();
+    test_replace_text();
+    test_replace_file();
     if (failures == 0) g_print("project-search: all tests passed\n");
     return failures == 0 ? 0 : 1;
 }

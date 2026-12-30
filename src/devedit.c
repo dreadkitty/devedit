@@ -2162,6 +2162,22 @@ static void on_tab_close_clicked(GtkButton *btn, gpointer data);
 static void close_request(Doc *d);
 static gboolean on_tab_button_press(GtkWidget *w, GdkEventButton *ev, gpointer data);
 
+static void update_open_paths(void)
+{
+    if (app.project_search == NULL || app.notebook == NULL) return;
+    g_autoptr(GArray) paths = g_array_new(FALSE, FALSE, sizeof(gchar *));
+    gint pages = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook));
+    for (gint i = 0; i < pages; i++) {
+        GtkWidget *page = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app.notebook), i);
+        Doc *d = g_object_get_data(G_OBJECT(page), "devedit-doc");
+        if (d == NULL || d->detached || d->path == NULL) continue;
+        const gchar *path = d->path;
+        g_array_append_val(paths, path);
+    }
+    devedit_project_search_set_open_paths(app.project_search,
+        (const gchar *const *)paths->data, paths->len);
+}
+
 static void add_doc_page(Doc *d)
 {
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
@@ -2186,6 +2202,7 @@ static void add_doc_page(Doc *d)
     gtk_notebook_set_current_page(GTK_NOTEBOOK(app.notebook), idx);
     update_tab_label(d);
     gtk_widget_grab_focus(d->view);
+    update_open_paths();
 }
 
 static Doc *current_doc(void)
@@ -2601,6 +2618,7 @@ static void save_done_cb(GObject *source, GAsyncResult *result, gpointer data)
             }
             if (d->edit_gen == d->save_gen)
                 gtk_text_buffer_set_modified(GTK_TEXT_BUFFER(d->buffer), FALSE);
+            update_open_paths();
         }
     } else if (!d->detached &&
                !g_error_matches(err, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
@@ -2777,6 +2795,7 @@ static void detach_doc(Doc *d)
         gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook)) == 0)
         new_untitled();
     refresh_ui();
+    update_open_paths();
 }
 
 static void close_save_cb(Doc *d, gboolean ok, gpointer data)
@@ -5171,6 +5190,7 @@ static void on_window_focus(GtkWindow *window, GtkWidget *focus, gpointer data)
     }
     devedit_project_search_set_snapshots(app.project_search,
         (const DevEditProjectSearchSnapshot *)snapshots->data, snapshots->len);
+    update_open_paths();
 }
 
 enum { STATUS_LANGUAGE, STATUS_INDENT, STATUS_ENCODING, STATUS_NEWLINE };
