@@ -41,7 +41,7 @@
 #define DEVEDIT_HUGE_SIZE     ((gsize)5u * 1024u * 1024u)
 #define DEVEDIT_LONG_LINE     ((gsize)10000u)
 #define DEVEDIT_READ_CHUNK    65536u
-#define N_THEMES              10
+#define N_THEMES              12
 #define MAX_RECENT            12
 #define MAX_SESSION           64
 #define QOPEN_MAX             1500u
@@ -1482,8 +1482,9 @@ static void apply_view_prefs(Doc *d)
 }
 
 /* ------------------------------ themes ----------------------------- */
-/* Eight dark palettes. Each theme's chrome is matched to the background of
- * its GtkSourceView scheme so the editor and the UI read as one surface. */
+/* Eight dark and four light palettes. Each theme's chrome is matched to the
+ * background of its GtkSourceView scheme so the editor and the UI read as one
+ * surface. */
 
 typedef struct {
     const char *name, *scheme;
@@ -1545,6 +1546,16 @@ static const ThemeDef themes[N_THEMES] = {
     "#1a1a1a", "#5f5f5f",
     "#0b6bcb", "#0a7d6d",
     "#1a7f37", "#fff3cd", "#cf222e", "#0969da" },
+  { "Kate Light", "kate", FALSE,
+    "#f8f7f6", "#efedeb", "#ffffff", "#d8d4d0", "#e4e0dc",
+    "#1e1e1e", "#6e6a66",
+    "#1c6fc4", "#0a7d6d",
+    "#1a7f37", "#9a6700", "#cf222e", "#0969da" },
+  { "Tango Light", "tango", FALSE,
+    "#f3f3f3", "#e8e8e8", "#ffffff", "#c8c8c8", "#dcdcdc",
+    "#1a1a1a", "#5f5f5f",
+    "#3465a4", "#4e9a06",
+    "#4e9a06", "#c4a000", "#cc0000", "#3465a4" },
 };
 
 static const ThemeDef *cur_theme(void)
