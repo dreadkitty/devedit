@@ -106,9 +106,36 @@ static void test_invalid_roots(void)
     if (root == NULL) return;
 
     g_autofree gchar *file = g_build_filename(root, "not-a-directory", NULL);
-    CHECK(write_file(file), "create non-directory root fixture");
+    g_autofree gchar *root_link = g_build_filename(root, "directory-link", NULL);
+    gboolean truncated = TRUE;
 
-    GPtrArray *files = dev_file_index_collect(file, 0, FALSE, NULL, NULL, &error);
+    GPtrArray *files = dev_file_index_collect(NULL, 0, FALSE, NULL,
+                                               &truncated, &error);
+    CHECK(files == NULL, "NULL root is rejected");
+    CHECK(error != NULL && g_error_matches(error, G_IO_ERROR,
+                                           G_IO_ERROR_INVALID_ARGUMENT),
+          "NULL root reports INVALID_ARGUMENT");
+    CHECK(!truncated, "invalid root clears the truncated flag");
+    g_clear_error(&error);
+
+    files = dev_file_index_collect("", 0, FALSE, NULL, NULL, &error);
+    CHECK(files == NULL, "empty root is rejected");
+    CHECK(error != NULL && g_error_matches(error, G_IO_ERROR,
+                                           G_IO_ERROR_INVALID_ARGUMENT),
+          "empty root reports INVALID_ARGUMENT");
+    g_clear_error(&error);
+
+    CHECK(write_file(file), "create non-directory root fixture");
+    CHECK(g_symlink(root, root_link) == 0, "create workspace-root symlink");
+
+    files = dev_file_index_collect(root_link, 0, FALSE, NULL, NULL, &error);
+    CHECK(files == NULL, "symlink workspace root is rejected");
+    CHECK(error != NULL && g_error_matches(error, G_IO_ERROR,
+                                           G_IO_ERROR_NOT_DIRECTORY),
+          "symlink workspace root reports NOT_DIRECTORY");
+    g_clear_error(&error);
+
+    files = dev_file_index_collect(file, 0, FALSE, NULL, NULL, &error);
     CHECK(files == NULL, "non-directory root is rejected");
     CHECK(error != NULL && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NOT_DIRECTORY),
           "non-directory root reports NOT_DIRECTORY");
@@ -120,6 +147,7 @@ static void test_invalid_roots(void)
     CHECK(error != NULL, "missing root reports an error");
     g_clear_error(&error);
 
+    g_unlink(root_link);
     g_unlink(file);
     g_rmdir(root);
 }
