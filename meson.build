@@ -24,3 +24,12 @@ devedit = executable('devedit',
 )
 
 test('selftest', devedit, args: '--selftest')
+
+edit_commands_test = executable('edit-commands-test',
+  sources: files('tests/edit_commands_test.c', 'src/edit_commands.c'),
+  dependencies: deps,
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('edit-commands', edit_commands_test)
