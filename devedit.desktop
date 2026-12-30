@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=DevEdit
+Comment=A fast, safety-first, zero-telemetry code editor
+Exec=devedit %F
+Icon=devedit
+Terminal=false
+Categories=Utility;TextEditor;
+MimeType=text/plain;
+Keywords=editor;code;text;development;
