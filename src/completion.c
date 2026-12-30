@@ -73,6 +73,7 @@ void dev_completion_apply(GtkTextBuffer *buffer, const gchar *word)
     if (start_offset < 0) start_offset = 0;
 
     GtkTextIter start, end;
+    gtk_text_buffer_begin_user_action(buffer);
     gtk_text_buffer_get_iter_at_line_offset(buffer, &start, line, start_offset);
     gtk_text_buffer_get_iter_at_line_offset(buffer, &end, line,
         gtk_text_iter_get_line_offset(&cursor));
@@ -85,4 +86,5 @@ void dev_completion_apply(GtkTextBuffer *buffer, const gchar *word)
     gtk_text_buffer_get_iter_at_line_offset(buffer, &new_cursor, line,
         start_offset + (gint)g_utf8_strlen(word, -1));
     gtk_text_buffer_place_cursor(buffer, &new_cursor);
+    gtk_text_buffer_end_user_action(buffer);
 }
