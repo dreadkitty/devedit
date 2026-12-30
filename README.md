@@ -8,6 +8,7 @@ networking, no shell execution, no telemetry.
 
 - Syntax highlighting for many languages, with 10 built-in themes (dark and light)
 - Tabs, split view with synchronized scrolling, and a workspace folder explorer
+- Pin tabs (★) to protect them from accidental closing
 - Session restore: previous tabs reopen on startup at their last cursor line
 - Workspace-wide search, including unsaved open documents, with optional
   regular-expression mode
