@@ -442,12 +442,14 @@ static void save_thread(GTask *task, gpointer source, gpointer task_data,
         set_errno_error(&err, errno, "Cannot fsync temporary file", tmpl);
         goto fail;
     }
-    if (fchmod(sfd, (mode_t)mode) != 0) {
-        set_errno_error(&err, errno, "Cannot preserve permissions on", tmpl);
-        goto fail;
-    }
+    /* fchown() clears setuid/setgid bits on Linux even when the owner and
+     * group do not change, so restore ownership before setting the mode. */
     if (exists && fchown(sfd, st.st_uid, st.st_gid) != 0 && errno != EPERM) {
         set_errno_error(&err, errno, "Cannot preserve owner of", req->path);
+        goto fail;
+    }
+    if (fchmod(sfd, (mode_t)mode) != 0) {
+        set_errno_error(&err, errno, "Cannot preserve permissions on", tmpl);
         goto fail;
     }
     if (!g_output_stream_close(os, cancellable, &err)) goto fail;
@@ -1005,6 +1007,23 @@ static gboolean t_word_count(const char *dir)
     return ok;
 }
 
+static gboolean t_mode_special(const char *dir)
+{
+    const char *name = "setuid/setgid bits preserved"; gboolean ok = TRUE;
+    g_autofree gchar *p = g_build_filename(dir, "special.txt", NULL);
+    g_autoptr(GError) e = NULL;
+    CHECK(fixture_write(p, "s\n", 2), "fixture");
+    CHECK(g_chmod(p, 02755) == 0, "chmod setgid");
+    g_autofree SaveResult *sr = save_sync(mk_req(p, "t\n", ENC_UTF8, FALSE, NL_LF, FALSE, NULL, FALSE), &e);
+    CHECK(sr != NULL && sr->mode == 02755u, "setgid mode");
+    g_clear_error(&e);
+    CHECK(g_chmod(p, 04755) == 0, "chmod setuid");
+    sr = save_sync(mk_req(p, "u\n", ENC_UTF8, FALSE, NL_LF, FALSE, NULL, FALSE), &e);
+    CHECK(sr != NULL && sr->mode == 04755u, "setuid mode");
+    g_unlink(p);
+    return ok;
+}
+
 static int run_selftests(void)
 {
     g_autoptr(GError) e = NULL;
@@ -1017,7 +1036,7 @@ static int run_selftests(void)
         t_lf, t_crlf_nonl, t_cr, t_bom8, t_bom16, t_symlink, t_hardlink,
         t_mode0600, t_rodir, t_badutf8, t_nul, t_empty, t_oversize,
         t_fifo, t_external, t_mixed, t_newfile, t_backup, t_paste_eol,
-        t_bom16be, t_mtime_ok, t_transform, t_word_count
+        t_bom16be, t_mtime_ok, t_transform, t_word_count, t_mode_special
     };
     int passed = 0, failed = 0;
     for (gsize i = 0; i < G_N_ELEMENTS(tests); i++) {
