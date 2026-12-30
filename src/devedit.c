@@ -1,6 +1,6 @@
 /* DevEdit 0.6.1 — native GTK code editor
  * C11, GTK 3 and GtkSourceView 4. Local workspaces and preferences.
- * Zero telemetry. MIT license. Original authors: Qwen and DeepSeek.
+ * Zero telemetry. Apache-2.0 license. Original authors: Qwen and DeepSeek.
  *
  * Build with:
  *   meson setup build
