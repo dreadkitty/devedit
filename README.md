@@ -18,6 +18,7 @@ networking, no shell execution, no telemetry.
   Ctrl+Backspace to delete words
 - Bookmarks for quick navigation (F2 to toggle, F2 again to remove)
 - Per-document indent mode (Spaces/Tab and width) selectable from the status bar
+- Optional auto-save of modified files (every minute, off by default)
 - Safe file I/O: atomic saves, external-change detection, permission and
   ownership preservation, optional backups
 - Encoding and line-ending preservation: UTF-8 (with/without BOM), UTF-16
