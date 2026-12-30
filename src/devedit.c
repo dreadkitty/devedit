@@ -1309,6 +1309,7 @@ static void cmd_kill_backward(Doc *d);
 static void cmd_match_bracket(Doc *d);
 static void cmd_toggle_readonly(Doc *d);
 static void cmd_count_words(Doc *d);
+static void cmd_select_all(Doc *d);
 static void cmd_open_line(Doc *d, gboolean above);
 static void cmd_search_word_at_cursor(void);
 static void on_theme_selected(GtkCheckMenuItem *item, gpointer data);
@@ -2903,6 +2904,14 @@ static gboolean on_key_press(GtkWidget *w, GdkEventKey *ev, gpointer data)
         gtk_notebook_prev_page(GTK_NOTEBOOK(app.notebook));
         return TRUE;
     }
+    if (mods == GDK_CONTROL_MASK && ev->keyval == GDK_KEY_Page_Up) {
+        gtk_notebook_prev_page(GTK_NOTEBOOK(app.notebook));
+        return TRUE;
+    }
+    if (mods == GDK_CONTROL_MASK && ev->keyval == GDK_KEY_Page_Down) {
+        gtk_notebook_next_page(GTK_NOTEBOOK(app.notebook));
+        return TRUE;
+    }
     if (ev->keyval == GDK_KEY_Escape && app.search_bar != NULL &&
         gtk_widget_get_visible(app.search_bar)) {
         search_hide();
@@ -3151,6 +3160,15 @@ static void cmd_count_words(Doc *d)
     gtk_widget_destroy(dlg);
 }
 
+static void cmd_select_all(Doc *d)
+{
+    if (d == NULL || d->io_busy) return;
+    GtkTextBuffer *b = GTK_TEXT_BUFFER(d->buffer);
+    GtkTextIter s, e;
+    gtk_text_buffer_get_bounds(b, &s, &e);
+    gtk_text_buffer_select_range(b, &s, &e);
+}
+
 static void cmd_open_line(Doc *d, gboolean above)
 {
     if (d->io_busy) return;
@@ -3321,6 +3339,16 @@ static void cmd_search_word_at_cursor(void)
         gtk_entry_set_text(GTK_ENTRY(app.search_entry), w);
         search_apply_settings();
     }
+}
+
+static gboolean on_pos_clicked(GtkWidget *w, GdkEventButton *ev, gpointer data)
+{
+    (void)w; (void)data;
+    if (ev->button == 1) {
+        cmd_goto_line();
+        return TRUE;
+    }
+    return FALSE;
 }
 
 static gboolean on_ins_clicked(GtkWidget *w, GdkEventButton *ev, gpointer data)
@@ -3740,6 +3768,7 @@ static void show_shortcuts(void)
         { "Ctrl+W", "Close tab" },
         { "Ctrl+Q", "Quit" },
         { "Ctrl+Z / Ctrl+Y", "Undo / Redo" },
+        { "Ctrl+A", "Select all" },
         { "Ctrl+F", "Find" },
         { "Ctrl+H", "Find and replace" },
         { "F3 / Shift+F3", "Find next / previous" },
@@ -3755,6 +3784,7 @@ static void show_shortcuts(void)
         { "Ctrl+Shift+P", "Command palette" },
         { "Ctrl+Alt+T", "Cycle theme" },
         { "Ctrl+Tab / Ctrl+Shift+Tab", "Next / previous tab" },
+        { "Ctrl+PageUp / Ctrl+PageDown", "Previous / next tab" },
         { "Ctrl++ / Ctrl+- / Ctrl+0", "Zoom in / out / reset" },
         { "F5", "Reload from disk" },
         { "F11", "Toggle fullscreen" },
@@ -3829,6 +3859,7 @@ static void p_kill_back(void){ Doc *d = current_doc(); if (d) cmd_kill_backward(
 static void p_match(void)   { Doc *d = current_doc(); if (d) cmd_match_bracket(d); }
 static void p_readonly(void){ Doc *d = current_doc(); if (d) cmd_toggle_readonly(d); }
 static void p_count_words(void){ Doc *d = current_doc(); if (d) cmd_count_words(d); }
+static void p_select_all(void) { Doc *d = current_doc(); if (d) cmd_select_all(d); }
 static void p_open_above(void) { Doc *d = current_doc(); if (d) cmd_open_line(d, TRUE); }
 static void p_open_below(void) { Doc *d = current_doc(); if (d) cmd_open_line(d, FALSE); }
 static void p_up(void)         { Doc *d = current_doc(); if (d) cmd_move_line(d, -1); }
@@ -3881,6 +3912,7 @@ static const PaletteCmd palette_cmds[] = {
     { "Kill Line to Start", "Edit", "", p_kill_back },
     { "Go to Matching Bracket", "Edit", "", p_match },
     { "Count Words", "Edit", "", p_count_words },
+    { "Select All", "Edit", "Ctrl+A", p_select_all },
     { "Insert Line Above",   "Edit",   "Ctrl+Shift+Enter", p_open_above },
     { "Insert Line Below",   "Edit",   "Ctrl+Enter",   p_open_below },
     { "Move Line Up",        "Edit",   "Alt+Up",       p_up },
@@ -4166,6 +4198,7 @@ static void cb_kill_backward(GtkWidget *w, gpointer d){ (void)w; (void)d; Doc *d
 static void cb_match_bracket(GtkWidget *w, gpointer d){ (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_match_bracket(doc); }
 static void cb_readonly(GtkWidget *w, gpointer d)     { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_toggle_readonly(doc); }
 static void cb_count_words(GtkWidget *w, gpointer d)  { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_count_words(doc); }
+static void cb_select_all(GtkWidget *w, gpointer d)   { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_select_all(doc); }
 static void cb_open_above(GtkWidget *w, gpointer d) { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_open_line(doc, TRUE); }
 static void cb_open_below(GtkWidget *w, gpointer d) { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_open_line(doc, FALSE); }
 static void cb_move_up(GtkWidget *w, gpointer d)    { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_move_line(doc, -1); }
@@ -4626,6 +4659,8 @@ static void build_ui(void)
                   G_CALLBACK(on_clipboard), (gpointer)"copy-clipboard");
     add_menu_item(edit_menu, "_Paste", GDK_KEY_v, GDK_CONTROL_MASK,
                   G_CALLBACK(on_clipboard), (gpointer)"paste-clipboard");
+    add_menu_item(edit_menu, "Select _All", GDK_KEY_a, GDK_CONTROL_MASK,
+                  G_CALLBACK(cb_select_all), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(edit_menu), gtk_separator_menu_item_new());
     add_menu_item(edit_menu, "_Duplicate Line", GDK_KEY_d, GDK_CONTROL_MASK,
                   G_CALLBACK(cb_dup), NULL);
@@ -4835,7 +4870,11 @@ static void build_ui(void)
     gtk_container_add(GTK_CONTAINER(ins_ev), app.ins_label);
     gtk_widget_set_tooltip_text(ins_ev, "Click to toggle insert/overwrite");
     g_signal_connect(ins_ev, "button-press-event", G_CALLBACK(on_ins_clicked), NULL);
-    gtk_box_pack_start(GTK_BOX(status), app.pos_label, FALSE, FALSE, 0);
+    GtkWidget *pos_ev = gtk_event_box_new();
+    gtk_container_add(GTK_CONTAINER(pos_ev), app.pos_label);
+    gtk_widget_set_tooltip_text(pos_ev, "Click to go to line");
+    g_signal_connect(pos_ev, "button-press-event", G_CALLBACK(on_pos_clicked), NULL);
+    gtk_box_pack_start(GTK_BOX(status), pos_ev, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(status), status_control(app.indent_label, STATUS_INDENT,
         "Indentation"), FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(status), status_control(app.enc_label, STATUS_ENCODING,
