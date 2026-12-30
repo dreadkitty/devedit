@@ -290,8 +290,9 @@ static void search_file(const gchar *path, const gchar *needle, gboolean match_c
         skipped = TRUE;
     close(fd);
     if (g_cancellable_is_cancelled(cancel)) return;
-    if (skipped || memchr(bytes->data, '\0', bytes->len) != NULL ||
-        !g_utf8_validate((const gchar *)bytes->data, (gssize)bytes->len, NULL)) {
+    if (skipped || (bytes->len > 0 &&
+        (memchr(bytes->data, '\0', bytes->len) != NULL ||
+         !g_utf8_validate((const gchar *)bytes->data, (gssize)bytes->len, NULL)))) {
         results->files_skipped++;
         return;
     }
