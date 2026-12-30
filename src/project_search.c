@@ -311,7 +311,8 @@ static void search_finished(GObject *source, GAsyncResult *result, gpointer data
     g_autofree gchar *summary = results->matches->len == 0
         ? g_strdup("No matches")
         : g_strdup_printf("%u lines in %u files%s",
-            results->matches->len, files, results->truncated ? " (limit reached)" : "");
+            results->matches->len, files,
+            results->truncated ? " (500-result display cap)" : "");
     gtk_label_set_text(GTK_LABEL(state->status), summary);
     results_free(results);
 }
