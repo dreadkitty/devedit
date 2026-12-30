@@ -48,8 +48,8 @@ meson test -C build --print-errorlogs
 
 The Meson test suite runs the built-in `--selftest` I/O checks plus
 focused regression tests for editing commands, bookmarks, project search,
-file indexing, document text helpers, word completion, and workspace
-handling.
+file indexing, document text helpers, word completion, workspace handling,
+and appearance.
 
 For a headless machine, run the suite under a virtual X server:
 

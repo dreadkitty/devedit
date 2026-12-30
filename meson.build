@@ -90,6 +90,15 @@ workspace_test = executable('workspace-test',
 
 test('workspace', workspace_test, protocol: 'exitcode', timeout: 30)
 
+appearance_test = executable('appearance-test',
+  sources: files('tests/appearance_test.c', 'src/appearance.c'),
+  dependencies: deps,
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('appearance', appearance_test)
+
 install_data('devedit.desktop',
   install_dir: get_option('datadir') / 'applications')
 install_data('devedit.svg',
