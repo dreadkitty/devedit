@@ -20,6 +20,7 @@ typedef struct {
     gchar *query;
     GPtrArray *snapshots;
     gboolean match_case;
+    gboolean regex;
     guint serial;
 } SearchRequest;
 
@@ -37,6 +38,7 @@ typedef struct {
 typedef struct {
     GtkWidget *entry;
     GtkWidget *case_button;
+    GtkWidget *regex_button;
     GtkWidget *run_button;
     GtkWidget *status;
     GtkWidget *tree;
@@ -91,7 +93,7 @@ static gint compare_names(gconstpointer a, gconstpointer b)
 }
 
 static void search_text(const gchar *path, const gchar *text, gsize length,
-                        const gchar *needle, gboolean match_case,
+                        const gchar *needle, gboolean match_case, GRegex *regex,
                         SearchResults *results, GCancellable *cancel)
 {
     if (length == 0 || length > SEARCH_MAX_FILE_BYTES ||
@@ -104,9 +106,15 @@ static void search_text(const gchar *path, const gchar *text, gsize length,
         const gchar *next = memchr(line, '\n', (gsize)(end - line));
         const gchar *line_end = next != NULL ? next : end;
         g_autofree gchar *line_text = g_strndup(line, (gsize)(line_end - line));
-        g_autofree gchar *folded = match_case ? NULL : g_utf8_casefold(line_text, -1);
-        const gchar *haystack = match_case ? line_text : folded;
-        if (haystack != NULL && strstr(haystack, needle) != NULL) {
+        gboolean matched = FALSE;
+        if (regex != NULL) {
+            matched = g_regex_match(regex, line_text, 0, NULL);
+        } else {
+            g_autofree gchar *folded = match_case ? NULL : g_utf8_casefold(line_text, -1);
+            const gchar *haystack = match_case ? line_text : folded;
+            matched = haystack != NULL && strstr(haystack, needle) != NULL;
+        }
+        if (matched) {
             SearchMatch *match = g_new0(SearchMatch, 1);
             match->path = g_strdup(path);
             match->line = line_number;
@@ -127,7 +135,7 @@ static void search_text(const gchar *path, const gchar *text, gsize length,
 
 /* Search a bounded amount of text from each regular file on the worker thread. */
 static void search_file(const gchar *path, const gchar *needle, gboolean match_case,
-                        SearchResults *results, GCancellable *cancel)
+                        GRegex *regex, SearchResults *results, GCancellable *cancel)
 {
     g_autoptr(GFile) file = g_file_new_for_path(path);
     g_autoptr(GFileInputStream) stream = g_file_read(file, cancel, NULL);
@@ -145,11 +153,12 @@ static void search_file(const gchar *path, const gchar *needle, gboolean match_c
     }
     if (bytes->len != 0)
         search_text(path, (const gchar *)bytes->data, bytes->len, needle, match_case,
-                    results, cancel);
+                    regex, results, cancel);
 }
 
 static void search_directory(const gchar *dir, guint depth, const gchar *needle,
-                             gboolean match_case, SearchResults *results,
+                             gboolean match_case, GRegex *regex,
+                             SearchResults *results,
                              GCancellable *cancel, GHashTable *snapshots)
 {
     if (depth >= SEARCH_MAX_DEPTH || g_cancellable_is_cancelled(cancel) ||
@@ -173,10 +182,11 @@ static void search_directory(const gchar *dir, guint depth, const gchar *needle,
         g_autofree gchar *path = g_build_filename(dir, g_ptr_array_index(names, i), NULL);
         if (g_file_test(path, G_FILE_TEST_IS_SYMLINK)) continue;
         if (g_file_test(path, G_FILE_TEST_IS_DIR))
-            search_directory(path, depth + 1, needle, match_case, results, cancel, snapshots);
+            search_directory(path, depth + 1, needle, match_case, regex, results,
+                             cancel, snapshots);
         else if (!g_hash_table_contains(snapshots, path) &&
                  g_file_test(path, G_FILE_TEST_IS_REGULAR))
-            search_file(path, needle, match_case, results, cancel);
+            search_file(path, needle, match_case, regex, results, cancel);
         if (results->truncated) break;
     }
 }
@@ -188,8 +198,25 @@ static void search_worker(GTask *task, gpointer source, gpointer task_data,
     SearchRequest *request = task_data;
     SearchResults *results = g_new0(SearchResults, 1);
     results->matches = g_ptr_array_new_with_free_func(match_free);
-    g_autofree gchar *folded = request->match_case ? NULL : g_utf8_casefold(request->query, -1);
-    const gchar *needle = request->match_case ? request->query : folded;
+    GRegex *regex = NULL;
+    const gchar *needle = request->query;
+    g_autofree gchar *folded = NULL;
+    if (request->regex) {
+        GError *regex_error = NULL;
+        regex = g_regex_new(request->query,
+            request->match_case ? 0 : G_REGEX_CASELESS, 0, &regex_error);
+        if (regex == NULL) {
+            g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,
+                "Invalid regular expression: %s", regex_error->message);
+            g_error_free(regex_error);
+            g_ptr_array_unref(results->matches);
+            g_free(results);
+            return;
+        }
+    } else {
+        folded = request->match_case ? NULL : g_utf8_casefold(request->query, -1);
+        needle = request->match_case ? request->query : folded;
+    }
     g_autoptr(GHashTable) snapshots = g_hash_table_new(g_str_hash, g_str_equal);
     g_autoptr(GFile) root = g_file_new_for_path(request->root);
     for (guint i = 0; i < request->snapshots->len &&
@@ -200,10 +227,12 @@ static void search_worker(GTask *task, gpointer source, gpointer task_data,
         if (relative == NULL || g_hash_table_contains(snapshots, snapshot->path)) continue;
         g_hash_table_add(snapshots, snapshot->path);
         search_text(snapshot->path, snapshot->text, strlen(snapshot->text), needle,
-                    request->match_case, results, cancel);
+                    request->match_case, regex, results, cancel);
         if (results->truncated) break;
     }
-    search_directory(request->root, 0, needle, request->match_case, results, cancel, snapshots);
+    search_directory(request->root, 0, needle, request->match_case, regex, results,
+                     cancel, snapshots);
+    if (regex != NULL) g_regex_unref(regex);
     g_task_return_pointer(task, results, results_free);
 }
 
@@ -296,6 +325,7 @@ static void start_search(GtkWidget *panel)
     request->query = g_strdup(query);
     request->snapshots = g_ptr_array_ref(state->snapshots);
     request->match_case = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(state->case_button));
+    request->regex = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(state->regex_button));
     request->serial = state->serial;
     state->cancel = g_cancellable_new();
     gtk_button_set_label(GTK_BUTTON(state->run_button), "Cancel");
@@ -409,6 +439,10 @@ GtkWidget *devedit_project_search_new(DevEditProjectSearchOpen callback,
     state->case_button = gtk_toggle_button_new_with_label("Aa");
     gtk_widget_set_tooltip_text(state->case_button, "Match case");
     gtk_box_pack_start(GTK_BOX(controls), state->case_button, FALSE, FALSE, 0);
+    state->regex_button = gtk_toggle_button_new_with_label(".*");
+    gtk_widget_set_tooltip_text(state->regex_button, "Regular expression");
+    gtk_box_pack_start(GTK_BOX(controls), state->regex_button, FALSE, FALSE, 0);
+    g_signal_connect(state->regex_button, "toggled", G_CALLBACK(query_changed), panel);
     state->run_button = gtk_button_new_with_label("Search");
     gtk_box_pack_end(GTK_BOX(controls), state->run_button, FALSE, FALSE, 0);
     state->status = gtk_label_new(NULL);
