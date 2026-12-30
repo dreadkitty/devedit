@@ -2681,6 +2681,16 @@ static void start_load(Doc *d)
     refresh_ui();
 }
 
+static Doc *find_doc_by_save_target(const char *path)
+{
+    for (guint i = 0; saving_docs != NULL && i < saving_docs->len; i++) {
+        Doc *d = g_ptr_array_index(saving_docs, i);
+        if (d != NULL && d->saving && g_strcmp0(d->save_target, path) == 0)
+            return d;
+    }
+    return NULL;
+}
+
 static void open_file_flow(const char *raw, gint line)
 {
     g_autoptr(GError) err = NULL;
@@ -2697,6 +2707,16 @@ static void open_file_flow(const char *raw, gint line)
         if (line > 0) {
             if (existing->io_busy) existing->jump_line = line;
             else { existing->jump_line = line; apply_jump(existing); refresh_ui(); }
+        }
+        return;
+    }
+    Doc *pending = find_doc_by_save_target(real);
+    if (pending != NULL) {
+        if (!pending->detached && pending->page != NULL) {
+            gtk_notebook_set_current_page(GTK_NOTEBOOK(app.notebook),
+                gtk_notebook_page_num(GTK_NOTEBOOK(app.notebook), pending->page));
+        } else {
+            show_transient_message("This file is still being saved; try opening it again shortly");
         }
         return;
     }
@@ -2918,10 +2938,12 @@ static gchar *save_as_choose(Doc *d)
         return NULL;
     }
     Doc *other = find_doc_by_path(real);
-    if (other != NULL && other != d) {
+    Doc *pending = find_doc_by_save_target(real);
+    if ((other != NULL && other != d) || (pending != NULL && pending != d)) {
         g_free(real);
-        show_error_dialog("File already open",
-            "That file is already open in another tab. Saving it twice could lose data.");
+        show_error_dialog("File already open or being saved",
+            "That file is already open or is the destination of another save. "
+            "Saving it twice could lose data.");
         return NULL;
     }
     return real;
