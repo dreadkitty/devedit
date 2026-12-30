@@ -101,6 +101,43 @@ static void test_collection(void)
     g_rmdir(root);
 }
 
+static void test_exact_file_limit(void)
+{
+    g_autoptr(GError) error = NULL;
+    g_autofree gchar *root = g_dir_make_tmp("devedit-index-exact-XXXXXX", &error);
+    CHECK(root != NULL, "create exact-limit workspace");
+    if (root == NULL) return;
+
+    g_autofree gchar *empty = g_build_filename(root, "empty", NULL);
+    g_autofree gchar *only = g_build_filename(root, "only.txt", NULL);
+    CHECK(g_mkdir(empty, 0700) == 0, "create empty directory after/before indexed file");
+    CHECK(write_file(only), "create only indexed file");
+
+    gboolean truncated = TRUE;
+    g_autoptr(GPtrArray) files = dev_file_index_collect(
+        root, 1, TRUE, NULL, &truncated, &error);
+    CHECK(files != NULL, "collect workspace at exact file limit");
+    CHECK(files != NULL && files->len == 1, "exact-limit scan keeps its one file");
+    CHECK(!truncated, "empty directories do not falsely report file truncation");
+    CHECK(error == NULL, "exact-limit scan has no error");
+
+    g_autofree gchar *nested = g_build_filename(root, "nested", NULL);
+    g_autofree gchar *extra = g_build_filename(nested, "extra.txt", NULL);
+    CHECK(g_mkdir(nested, 0700) == 0, "create nested directory with an extra file");
+    CHECK(write_file(extra), "create file beyond the limit");
+
+    g_clear_pointer(&files, g_ptr_array_unref);
+    files = dev_file_index_collect(root, 1, TRUE, NULL, &truncated, &error);
+    CHECK(files != NULL && files->len == 1, "over-limit scan still respects file limit");
+    CHECK(truncated, "an omitted regular file reports truncation");
+
+    g_unlink(extra);
+    g_rmdir(nested);
+    g_unlink(only);
+    g_rmdir(empty);
+    g_rmdir(root);
+}
+
 static void test_invalid_roots(void)
 {
     g_autoptr(GError) error = NULL;
@@ -158,6 +195,7 @@ static void test_invalid_roots(void)
 int main(void)
 {
     test_collection();
+    test_exact_file_limit();
     test_invalid_roots();
     if (failures == 0) g_print("file-index: all tests passed\n");
     return failures == 0 ? 0 : 1;

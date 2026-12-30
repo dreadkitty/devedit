@@ -64,14 +64,17 @@ static gboolean index_directory(IndexState *state, const gchar *path,
 
     for (guint i = 0; i < names->len; i++) {
         if (cancelled(state, error)) return FALSE;
-        if (state->files->len >= state->max_files) {
-            state->truncated = TRUE;
-            break;
-        }
         g_autofree gchar *full = g_build_filename(path, g_ptr_array_index(names, i), NULL);
         GStatBuf st;
         if (g_lstat(full, &st) != 0) continue;
         if (S_ISREG(st.st_mode)) {
+            /* Only report truncation when another regular file is actually
+             * omitted; empty directories after the final indexed file do not
+             * make the result set incomplete. */
+            if (state->files->len >= state->max_files) {
+                state->truncated = TRUE;
+                break;
+            }
             g_ptr_array_add(state->files, g_steal_pointer(&full));
         } else if (S_ISDIR(st.st_mode)) {
             if (depth >= INDEX_MAX_DEPTH || state->entries >= INDEX_MAX_ENTRIES) {
@@ -79,6 +82,7 @@ static gboolean index_directory(IndexState *state, const gchar *path,
                 continue;
             }
             if (!index_directory(state, full, depth + 1, error)) return FALSE;
+            if (state->truncated) break;
         }
         /* Symbolic links and other file types are omitted. */
     }
