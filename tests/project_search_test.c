@@ -458,43 +458,52 @@ static void test_replace_text(void)
     guint count = 0;
     g_autofree gchar *out = NULL;
 
+    g_clear_pointer(&out, g_free);
     out = devedit_project_replace_text("hello world hello", "hello", "hi",
                                        TRUE, FALSE, &count, &error);
     CHECK(out != NULL && g_strcmp0(out, "hi world hi") == 0, "plain replace all");
     CHECK(count == 2, "plain replace count");
 
+    g_clear_pointer(&out, g_free);
     out = devedit_project_replace_text("Hello HELLO hello", "hello", "hi",
                                        FALSE, FALSE, &count, &error);
     CHECK(out != NULL && g_strcmp0(out, "hi hi hi") == 0, "caseless plain replace");
     CHECK(count == 3, "caseless replace count");
 
+    g_clear_pointer(&out, g_free);
     out = devedit_project_replace_text("a.b axb", "a.b", "X",
                                        TRUE, FALSE, &count, &error);
     CHECK(out != NULL && g_strcmp0(out, "X axb") == 0, "plain query is literal");
     CHECK(count == 1, "literal query count");
 
+    g_clear_pointer(&out, g_free);
     out = devedit_project_replace_text("path C:\\tmp", "C:\\tmp", "D:\\tmp",
                                        TRUE, FALSE, &count, &error);
     CHECK(out != NULL && g_strcmp0(out, "path D:\\tmp") == 0,
           "backslash replacement stays literal");
 
+    g_clear_pointer(&out, g_free);
     out = devedit_project_replace_text("abc-123", "([a-z]+)-(\\d+)", "\\2-\\1",
                                        TRUE, TRUE, &count, &error);
     CHECK(out != NULL && g_strcmp0(out, "123-abc") == 0, "regex backreference");
     CHECK(count == 1, "regex replace count");
 
+    g_clear_pointer(&out, g_free);
     out = devedit_project_replace_text("foo FOO", "foo", "x",
                                        FALSE, TRUE, &count, &error);
     CHECK(out != NULL && g_strcmp0(out, "x x") == 0, "caseless regex replace");
 
+    g_clear_pointer(&out, g_free);
     out = devedit_project_replace_text("hello", "hello", "", TRUE, FALSE, &count, &error);
     CHECK(out != NULL && g_strcmp0(out, "") == 0 && count == 1,
           "replace with empty string");
 
+    g_clear_pointer(&out, g_free);
     out = devedit_project_replace_text("hello", "zzz", "x", TRUE, FALSE, &count, &error);
     CHECK(out != NULL && g_strcmp0(out, "hello") == 0 && count == 0,
           "no match leaves text unchanged");
 
+    g_clear_pointer(&out, g_free);
     out = devedit_project_replace_text("hello", "([", "x", TRUE, TRUE, &count, &error);
     CHECK(out == NULL && error != NULL, "invalid regex reports error");
     g_clear_error(&error);
