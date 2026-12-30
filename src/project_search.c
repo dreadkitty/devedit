@@ -60,6 +60,7 @@ typedef struct {
 typedef struct {
     guint occurrences;
     guint files_modified;
+    guint open_files_skipped;
     guint files_skipped;
     gboolean scan_limit_reached;
     GPtrArray *errors;
@@ -521,7 +522,7 @@ static void replace_file(const gchar *path, GRegex *regex, const gchar *repl,
     g_autofree gchar *canonical = canonical_existing_path(path);
     if (g_hash_table_contains(open_paths, canonical)) {
         g_mutex_unlock(open_paths_lock);
-        results->files_skipped++;
+        results->open_files_skipped++;
         return;
     }
     guint count = 0;
@@ -770,13 +771,23 @@ static void replace_finished(GObject *source, GAsyncResult *result, gpointer dat
     }
     g_autofree gchar *summary = NULL;
     if (results->files_modified == 0) {
-        summary = g_strdup(results->files_skipped > 0
-            ? "No files changed; open documents were skipped"
-            : "No matches to replace");
+        if (results->open_files_skipped > 0 && results->files_skipped > 0)
+            summary = g_strdup("No files changed; open documents and other files were skipped");
+        else if (results->open_files_skipped > 0)
+            summary = g_strdup("No files changed; open documents were skipped");
+        else if (results->files_skipped > 0)
+            summary = g_strdup("No files changed; other files were skipped");
+        else
+            summary = g_strdup("No matches to replace");
     } else {
-        summary = g_strdup_printf("Replaced %u occurrence(s) in %u file(s)%s",
-            results->occurrences, results->files_modified,
-            results->files_skipped > 0 ? "; open files skipped" : "");
+        GString *message = g_string_new(NULL);
+        g_string_append_printf(message, "Replaced %u occurrence(s) in %u file(s)",
+                               results->occurrences, results->files_modified);
+        if (results->open_files_skipped > 0)
+            g_string_append(message, "; open documents skipped");
+        if (results->files_skipped > 0)
+            g_string_append(message, "; other files skipped");
+        summary = g_string_free(message, FALSE);
     }
     if (results->scan_limit_reached) {
         g_autofree gchar *limited = g_strdup_printf(
