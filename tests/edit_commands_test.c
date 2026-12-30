@@ -319,6 +319,19 @@ static void test_word_commands(void)
     expect_text(b, "foo", "delete word forward at end is a no-op");
     g_object_unref(b);
 
+    b = make_buffer("foo...bar");
+    place_cursor_offset(b, 3);
+    CHECK(dev_edit_delete_word_forward(b), "delete word forward on punctuation");
+    expect_text(b, "foobar", "forward delete removes punctuation run");
+    g_object_unref(b);
+
+    b = make_buffer("foo...bar");
+    place_cursor_offset(b, 6);
+    CHECK(dev_edit_delete_word_backward(b), "delete word backward on punctuation");
+    expect_text(b, "foobar", "backward delete removes punctuation run");
+    CHECK(cursor_off(b) == 3, "backward punctuation delete keeps cursor at run start");
+    g_object_unref(b);
+
     b = make_buffer("foo bar");
     place_cursor_offset(b, 7);
     CHECK(dev_edit_delete_word_backward(b), "delete word backward inside word");
