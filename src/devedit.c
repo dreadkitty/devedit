@@ -336,6 +336,22 @@ static gboolean same_file_identity(const struct stat *a, const struct stat *b)
            a->st_ino == b->st_ino;
 }
 
+/* Same-filesystem fallback for kernels/filesystems that do not support
+ * renameat2(RENAME_NOREPLACE). link() fails with EEXIST rather than replacing
+ * a competing target, and the temporary file is in the same directory. */
+static int link_noreplace(const char *old_path, const char *new_path)
+{
+    if (link(old_path, new_path) != 0) return -1;
+    while (unlink(old_path) != 0) {
+        if (errno == EINTR) continue;
+        if (errno != ENOENT)
+            g_warning("temporary save link cleanup failed: %s: %s",
+                      old_path, g_strerror(errno));
+        break;
+    }
+    return 0;
+}
+
 /* Install a new file without replacing a path created concurrently. Prefer
  * Linux renameat2(RENAME_NOREPLACE); use link/unlink where unavailable.
  * The temporary file lives in the same directory, so both operations stay
@@ -346,14 +362,10 @@ static int rename_noreplace(const char *old_path, const char *new_path)
     if (syscall(SYS_renameat2, AT_FDCWD, old_path, AT_FDCWD, new_path,
                 RENAME_NOREPLACE) == 0)
         return 0;
-    if (errno != ENOSYS && errno != EINVAL && errno != EOPNOTSUPP)
+    if (errno != ENOSYS && errno != EINVAL && errno != EOPNOTSUPP && errno != EPERM)
         return -1;
 #endif
-    if (link(old_path, new_path) != 0) return -1;
-    if (unlink(old_path) != 0)
-        g_warning("temporary save link cleanup failed: %s: %s",
-                  old_path, g_strerror(errno));
-    return 0;
+    return link_noreplace(old_path, new_path);
 }
 
 /* Verify just before the rename that an existing target still matches the
@@ -1443,6 +1455,37 @@ static gboolean t_mid_save_symlink_race(const char *dir)
     return ok;
 }
 
+static gboolean t_link_noreplace_fallback(const char *dir)
+{
+    const char *name = "link fallback installs without replacement";
+    gboolean ok = TRUE;
+    g_autofree gchar *tmp = g_build_filename(dir, "link-fallback-temp.txt", NULL);
+    g_autofree gchar *path = g_build_filename(dir, "link-fallback-target.txt", NULL);
+    g_autofree gchar *contents = NULL;
+    CHECK(fixture_write(tmp, "ours\\n", 5), "write fallback temporary file");
+    CHECK(fixture_write(path, "theirs\\n", 7), "create fallback competing target");
+    errno = 0;
+    CHECK(link_noreplace(tmp, path) != 0 && errno == EEXIST,
+          "link fallback refuses an existing destination");
+    CHECK(g_file_get_contents(path, &contents, NULL, NULL),
+          "read fallback competing target");
+    CHECK(g_strcmp0(contents, "theirs\\n") == 0,
+          "fallback preserves competing target contents");
+    g_clear_pointer(&contents, g_free);
+    g_unlink(path);
+    CHECK(link_noreplace(tmp, path) == 0,
+          "link fallback installs absent destination");
+    CHECK(!g_file_test(tmp, G_FILE_TEST_EXISTS),
+          "link fallback removes temporary path");
+    CHECK(g_file_get_contents(path, &contents, NULL, NULL),
+          "read fallback installed target");
+    CHECK(g_strcmp0(contents, "ours\\n") == 0,
+          "fallback installed the expected bytes");
+    g_unlink(path);
+    g_unlink(tmp);
+    return ok;
+}
+
 static int run_selftests(void)
 {
     g_autoptr(GError) e = NULL;
@@ -1457,6 +1500,7 @@ static int run_selftests(void)
         t_fifo, t_external, t_mixed, t_newfile, t_backup, t_paste_eol,
         t_bom16be, t_mtime_ok, t_transform, t_word_count, t_mode_special,
         t_save_target_identity, t_new_save_target_no_replace,
+        t_link_noreplace_fallback,
         t_overwrite_consent, t_readonly_save_as_preserves_source,
         t_mid_save_race, t_readonly_save_requires_new_target,
         t_mid_save_delete_race, t_mid_save_symlink_race
