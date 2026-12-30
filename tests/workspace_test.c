@@ -6,7 +6,7 @@
 static gint failures = 0;
 
 #define CHECK(cond, msg) G_STMT_START { \
-    if (!(cond)) { g_printerr("[FAIL] %s\\n", msg); failures++; } \
+    if (!(cond)) { g_printerr("[FAIL] %s\n", msg); failures++; } \
 } G_STMT_END
 
 static void test_workspace_root_policy(void)
@@ -43,6 +43,6 @@ int main(int argc, char **argv)
 {
     if (!gtk_init_check(&argc, &argv)) return 77;
     test_workspace_root_policy();
-    if (failures == 0) g_print("workspace: all tests passed\\n");
+    if (failures == 0) g_print("workspace: all tests passed\n");
     return failures == 0 ? 0 : 1;
 }
