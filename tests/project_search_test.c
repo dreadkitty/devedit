@@ -208,6 +208,7 @@ static void test_search_edges(void)
     g_autofree gchar *dirlink = g_build_filename(dir, "dir-link", NULL);
     g_autofree gchar *big = g_build_filename(dir, "big.bin", NULL);
     g_autofree gchar *many = g_build_filename(dir, "many.txt", NULL);
+    g_autofree gchar *exact = g_build_filename(dir, "exact.txt", NULL);
     CHECK(g_mkdir_with_parents(sub, 0700) == 0, "create subdir");
     CHECK(g_file_set_contents(f1, "hello world\n", -1, &error), "write a.txt");
     CHECK(g_file_set_contents(f2, "hello again\n", -1, &error), "write b.txt");
@@ -226,6 +227,14 @@ static void test_search_edges(void)
     CHECK(g_file_set_contents(many, many_content->str, (gssize)many_content->len, &error),
           "write many-matches file");
     g_string_free(many_content, TRUE);
+
+    GString *exact_content = g_string_new(NULL);
+    for (gint i = 0; i < 500; i++)
+        g_string_append_printf(exact_content, "exactneedle %d\n", i);
+    CHECK(g_file_set_contents(exact, exact_content->str,
+                              (gssize)exact_content->len, &error),
+          "write exact-limit file");
+    g_string_free(exact_content, TRUE);
 
     /* Caseless regex matches differently-cased text. */
     GtkWidget *panel = devedit_project_search_new(NULL, NULL);
@@ -262,11 +271,24 @@ static void test_search_edges(void)
     gtk_widget_destroy(panel);
     g_object_unref(panel);
 
-    /* Results are capped and the status notes the limit. */
+    /* Exactly 500 matches should not claim that additional results were hidden. */
     panel = devedit_project_search_new(NULL, NULL);
     g_object_ref_sink(panel);
     devedit_project_search_set_root(panel, dir);
     entry = find_by_type(panel, GTK_TYPE_ENTRY);
+    gtk_entry_set_text(GTK_ENTRY(entry), "exactneedle");
+    CHECK(wait_for_results(panel), "exact-limit search completed");
+    tree = find_by_type(panel, GTK_TYPE_TREE_VIEW);
+    if (tree != NULL) {
+        GtkTreeModel *model = gtk_tree_view_get_model(GTK_TREE_VIEW(tree));
+        CHECK(count_match_rows(model) == 500, "exact-limit search returns 500 matches");
+    }
+    GtkWidget *status = find_status(panel);
+    CHECK(status != NULL &&
+          strstr(gtk_label_get_text(GTK_LABEL(status)), "limit reached") == NULL,
+          "exactly 500 matches do not report truncation");
+
+    /* More than 500 results are capped and the status notes the limit. */
     gtk_entry_set_text(GTK_ENTRY(entry), "needle");
     CHECK(wait_for_results(panel), "capped search completed");
     tree = find_by_type(panel, GTK_TYPE_TREE_VIEW);
@@ -287,6 +309,7 @@ static void test_search_edges(void)
     g_unlink(dirlink);
     g_unlink(big);
     g_unlink(many);
+    g_unlink(exact);
     g_rmdir(sub);
     g_rmdir(dir);
     g_free(dir);
