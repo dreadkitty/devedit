@@ -216,9 +216,10 @@ static void test_search_snapshot_symlink_parent(void)
     GtkWidget *panel = devedit_project_search_new(NULL, NULL);
     g_object_ref_sink(panel);
     devedit_project_search_set_root(panel, alias_root);
-    const gchar *paths[] = { file };
-    const gchar *texts[] = { "unsavedneedle\n" };
-    devedit_project_search_set_snapshots(panel, paths, texts, 1);
+    const DevEditProjectSearchSnapshot snapshots[] = {
+        { file, "unsavedneedle\n" }
+    };
+    devedit_project_search_set_snapshots(panel, snapshots, G_N_ELEMENTS(snapshots));
     GtkWidget *entry = find_by_type(panel, GTK_TYPE_ENTRY);
     CHECK(entry != NULL, "find symlink-parent search entry");
     gtk_entry_set_text(GTK_ENTRY(entry), "unsavedneedle");
