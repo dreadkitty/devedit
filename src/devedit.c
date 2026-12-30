@@ -1229,6 +1229,8 @@ struct _Doc {
     gboolean io_busy, saving, detached, huge, mixed_nl;
     gboolean bom;
     gint encoding, newline;
+    gboolean indent_spaces;
+    guint indent_width;
     gchar *path;
     gchar *label;
     GtkWidget *tab_label;
@@ -1439,9 +1441,9 @@ static void apply_view_prefs(Doc *d)
     gtk_source_view_set_auto_indent(v, prefs.auto_indent);
     gtk_source_view_set_show_right_margin(v, prefs.right_margin);
     gtk_source_view_set_right_margin_position(v, prefs.margin_pos);
-    gtk_source_view_set_insert_spaces_instead_of_tabs(v, prefs.insert_spaces);
-    gtk_source_view_set_tab_width(v, prefs.tab_width);
-    gtk_source_view_set_indent_width(v, prefs.insert_spaces ? (gint)prefs.tab_width : -1);
+    gtk_source_view_set_insert_spaces_instead_of_tabs(v, d->indent_spaces);
+    gtk_source_view_set_tab_width(v, d->indent_width);
+    gtk_source_view_set_indent_width(v, d->indent_spaces ? (gint)d->indent_width : -1);
     gtk_source_buffer_set_highlight_matching_brackets(d->buffer, prefs.bracket_match);
     GtkSourceSpaceDrawer *sd = gtk_source_view_get_space_drawer(v);
     gtk_source_space_drawer_set_types_for_locations(sd, GTK_SOURCE_SPACE_LOCATION_ALL,
@@ -1767,6 +1769,8 @@ static Doc *doc_new(const char *path, const char *label)
     gtk_source_search_context_set_highlight(d->search, TRUE);
     g_signal_connect(d->search, "notify::occurrences-count",
                      G_CALLBACK(on_occurrences_changed), d);
+    d->indent_spaces = prefs.insert_spaces;
+    d->indent_width = prefs.tab_width;
     d->view = gtk_source_view_new_with_buffer(d->buffer);
     g_object_ref_sink(d->view);
     d->page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
@@ -1926,8 +1930,8 @@ static void refresh_ui(void)
     gtk_label_set_text(GTK_LABEL(app.pos_label), pos);
     gtk_label_set_text(GTK_LABEL(app.enc_label), enc_name(d));
     gtk_label_set_text(GTK_LABEL(app.nl_label), nl_name(d->newline));
-    g_autofree gchar *indent = prefs.insert_spaces
-        ? g_strdup_printf("Spaces: %u", prefs.tab_width) : g_strdup_printf("Tab: %u", prefs.tab_width);
+    g_autofree gchar *indent = d->indent_spaces
+        ? g_strdup_printf("Spaces: %u", d->indent_width) : g_strdup_printf("Tab: %u", d->indent_width);
     gtk_label_set_text(GTK_LABEL(app.indent_label), indent);
     gtk_label_set_text(GTK_LABEL(app.ins_label),
         !gtk_text_view_get_editable(GTK_TEXT_VIEW(d->view)) ? "RO" :
@@ -2802,6 +2806,15 @@ static void on_preferences(GtkWidget *w, gpointer data)
         prefs.final_newline  = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_nl));
         prefs.tab_width      = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(s_tab));
         prefs.margin_pos     = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(s_mar));
+        gint npages = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook));
+        for (gint i = 0; i < npages; i++) {
+            GtkWidget *page = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app.notebook), i);
+            Doc *doc = g_object_get_data(G_OBJECT(page), "devedit-doc");
+            if (doc != NULL) {
+                doc->indent_spaces = prefs.insert_spaces;
+                doc->indent_width = prefs.tab_width;
+            }
+        }
         apply_prefs_to_all();
     }
     gtk_widget_destroy(dlg);
@@ -3464,7 +3477,7 @@ static void cmd_indent(Doc *d, gboolean unindent)
         gtk_text_buffer_get_iter_at_line(b, &a, l);
         if (unindent) {
             gint removed = 0;
-            while (removed < (gint)prefs.tab_width) {
+            while (removed < (gint)d->indent_width) {
                 gunichar c = gtk_text_iter_get_char(&a);
                 if (c != ' ' && c != '\t') break;
                 GtkTextIter n = a;
@@ -3474,8 +3487,8 @@ static void cmd_indent(Doc *d, gboolean unindent)
                 if (c == '\t') break;
             }
         } else {
-            g_autofree gchar *pad = prefs.insert_spaces
-                ? g_strnfill(prefs.tab_width, ' ') : g_strdup("\t");
+            g_autofree gchar *pad = d->indent_spaces
+                ? g_strnfill(d->indent_width, ' ') : g_strdup("\t");
             gtk_text_buffer_insert(b, &a, pad, -1);
         }
     }
@@ -4617,10 +4630,9 @@ static void on_status_choice(GtkMenuItem *item, gpointer data)
         gtk_source_buffer_set_language(d->buffer, lang);
         apply_view_prefs(d);
     } else if (kind == STATUS_INDENT) {
-        prefs.insert_spaces = value > 0;
-        prefs.tab_width = (guint)(value < 0 ? -value : value);
-        apply_prefs_to_all();
-        prefs_save();
+        d->indent_spaces = value > 0;
+        d->indent_width = (guint)(value < 0 ? -value : value);
+        apply_view_prefs(d);
     } else if (kind == STATUS_ENCODING) {
         gint encoding = value == 2 ? ENC_UTF16LE : value == 3 ? ENC_UTF16BE : ENC_UTF8;
         gboolean bom = value != 0;
@@ -4797,8 +4809,8 @@ static void on_split(GtkWidget *widget, gpointer data)
     gtk_source_view_set_show_line_numbers(GTK_SOURCE_VIEW(view), prefs.line_numbers);
     gtk_source_view_set_highlight_current_line(GTK_SOURCE_VIEW(view), prefs.highlight_line);
     gtk_source_view_set_auto_indent(GTK_SOURCE_VIEW(view), prefs.auto_indent);
-    gtk_source_view_set_tab_width(GTK_SOURCE_VIEW(view), prefs.tab_width);
-    gtk_source_view_set_insert_spaces_instead_of_tabs(GTK_SOURCE_VIEW(view), prefs.insert_spaces);
+    gtk_source_view_set_tab_width(GTK_SOURCE_VIEW(view), d->indent_width);
+    gtk_source_view_set_insert_spaces_instead_of_tabs(GTK_SOURCE_VIEW(view), d->indent_spaces);
     gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(view),
         prefs.wrap && !d->huge ? GTK_WRAP_WORD_CHAR : GTK_WRAP_NONE);
     g_signal_connect(view, "key-press-event", G_CALLBACK(on_pair_key), NULL);
