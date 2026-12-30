@@ -127,11 +127,14 @@ static void search_text(const gchar *path, const gchar *text, gsize length,
             g_strstrip(line_text);
             match->preview = g_utf8_substring(line_text, 0,
                 MIN((glong)180, g_utf8_strlen(line_text, -1)));
-            g_ptr_array_add(results->matches, match);
             if (results->matches->len >= SEARCH_MAX_RESULTS) {
+                g_free(match->path);
+                g_free(match->preview);
+                g_free(match);
                 results->truncated = TRUE;
                 return;
             }
+            g_ptr_array_add(results->matches, match);
         }
         if (next == NULL) break;
         line = next + 1;
@@ -184,7 +187,6 @@ static void search_directory(const gchar *dir, guint depth, const gchar *needle,
     }
     g_ptr_array_sort(names, compare_names);
     for (guint i = 0; i < names->len && !g_cancellable_is_cancelled(cancel); i++) {
-        if (results->matches->len >= SEARCH_MAX_RESULTS) break;
         g_autofree gchar *path = g_build_filename(dir, g_ptr_array_index(names, i), NULL);
         if (g_file_test(path, G_FILE_TEST_IS_SYMLINK)) continue;
         if (g_file_test(path, G_FILE_TEST_IS_DIR))
