@@ -1,7 +1,10 @@
+#define _POSIX_C_SOURCE 200809L
+
 #include <gio/gio.h>
 #include <glib/gstdio.h>
 
 #include <string.h>
+#include <unistd.h>
 
 #include "file_index.h"
 
@@ -46,8 +49,8 @@ static void test_collection(void)
     CHECK(write_file(secret), "create hidden file");
     CHECK(write_file(b), "create nested file");
     CHECK(write_file(hidden_file), "create file in hidden directory");
-    CHECK(g_symlink(a, file_link) == 0, "create file symlink");
-    CHECK(g_symlink(sub, dir_link) == 0, "create directory symlink");
+    CHECK(symlink(a, file_link) == 0, "create file symlink");
+    CHECK(symlink(sub, dir_link) == 0, "create directory symlink");
 
     gboolean truncated = FALSE;
     g_autoptr(GPtrArray) files = dev_file_index_collect(
@@ -126,7 +129,7 @@ static void test_invalid_roots(void)
     g_clear_error(&error);
 
     CHECK(write_file(file), "create non-directory root fixture");
-    CHECK(g_symlink(root, root_link) == 0, "create workspace-root symlink");
+    CHECK(symlink(root, root_link) == 0, "create workspace-root symlink");
 
     files = dev_file_index_collect(root_link, 0, FALSE, NULL, NULL, &error);
     CHECK(files == NULL, "symlink workspace root is rejected");
