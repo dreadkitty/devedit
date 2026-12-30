@@ -532,3 +532,97 @@ gboolean dev_edit_find_matching_bracket(GtkTextBuffer *buffer, GtkTextIter *matc
     gtk_text_buffer_get_iter_at_offset(buffer, match, match_off);
     return TRUE;
 }
+
+static gboolean word_char(gunichar c)
+{
+    return c == '_' || g_unichar_isalnum(c);
+}
+
+static gunichar char_before(const GtkTextIter *iter)
+{
+    GtkTextIter tmp = *iter;
+    gtk_text_iter_backward_char(&tmp);
+    return gtk_text_iter_get_char(&tmp);
+}
+
+gboolean dev_edit_delete_word_forward(GtkTextBuffer *buffer)
+{
+    if (gtk_text_buffer_delete_selection(buffer, TRUE, TRUE)) return TRUE;
+    GtkTextIter start, end;
+    gtk_text_buffer_get_iter_at_mark(buffer, &end,
+                                     gtk_text_buffer_get_insert(buffer));
+    if (gtk_text_iter_is_end(&end)) return FALSE;
+    start = end;
+    if (word_char(gtk_text_iter_get_char(&end))) {
+        while (!gtk_text_iter_is_end(&end) &&
+               word_char(gtk_text_iter_get_char(&end)))
+            gtk_text_iter_forward_char(&end);
+    } else {
+        while (!gtk_text_iter_is_end(&end) &&
+               g_unichar_isspace(gtk_text_iter_get_char(&end)))
+            gtk_text_iter_forward_char(&end);
+        while (!gtk_text_iter_is_end(&end) &&
+               word_char(gtk_text_iter_get_char(&end)))
+            gtk_text_iter_forward_char(&end);
+    }
+    if (gtk_text_iter_equal(&start, &end)) return FALSE;
+    gtk_text_buffer_delete(buffer, &start, &end);
+    return TRUE;
+}
+
+gboolean dev_edit_delete_word_backward(GtkTextBuffer *buffer)
+{
+    if (gtk_text_buffer_delete_selection(buffer, TRUE, TRUE)) return TRUE;
+    GtkTextIter start, end;
+    gtk_text_buffer_get_iter_at_mark(buffer, &end,
+                                     gtk_text_buffer_get_insert(buffer));
+    if (gtk_text_iter_is_start(&end)) return FALSE;
+    start = end;
+    if (word_char(char_before(&end))) {
+        while (!gtk_text_iter_is_start(&start) &&
+               word_char(char_before(&start)))
+            gtk_text_iter_backward_char(&start);
+    } else {
+        while (!gtk_text_iter_is_start(&start) &&
+               g_unichar_isspace(char_before(&start)))
+            gtk_text_iter_backward_char(&start);
+        while (!gtk_text_iter_is_start(&start) &&
+               word_char(char_before(&start)))
+            gtk_text_iter_backward_char(&start);
+    }
+    if (gtk_text_iter_equal(&start, &end)) return FALSE;
+    gtk_text_buffer_delete(buffer, &start, &end);
+    return TRUE;
+}
+
+void dev_edit_move_word(GtkTextBuffer *buffer, gint direction)
+{
+    GtkTextIter it;
+    gtk_text_buffer_get_iter_at_mark(buffer, &it,
+                                     gtk_text_buffer_get_insert(buffer));
+    if (direction > 0) {
+        if (!gtk_text_iter_is_end(&it) && word_char(gtk_text_iter_get_char(&it))) {
+            while (!gtk_text_iter_is_end(&it) &&
+                   word_char(gtk_text_iter_get_char(&it)))
+                gtk_text_iter_forward_char(&it);
+        } else {
+            while (!gtk_text_iter_is_end(&it) &&
+                   !word_char(gtk_text_iter_get_char(&it)))
+                gtk_text_iter_forward_char(&it);
+            while (!gtk_text_iter_is_end(&it) &&
+                   word_char(gtk_text_iter_get_char(&it)))
+                gtk_text_iter_forward_char(&it);
+        }
+    } else {
+        if (!gtk_text_iter_is_start(&it) && word_char(char_before(&it))) {
+            while (!gtk_text_iter_is_start(&it) && word_char(char_before(&it)))
+                gtk_text_iter_backward_char(&it);
+        } else {
+            while (!gtk_text_iter_is_start(&it) && !word_char(char_before(&it)))
+                gtk_text_iter_backward_char(&it);
+            while (!gtk_text_iter_is_start(&it) && word_char(char_before(&it)))
+                gtk_text_iter_backward_char(&it);
+        }
+    }
+    gtk_text_buffer_place_cursor(buffer, &it);
+}
