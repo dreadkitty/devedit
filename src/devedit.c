@@ -2925,7 +2925,8 @@ static void on_undo(GtkWidget *w, gpointer data)
 {
     (void)w; (void)data;
     Doc *d = current_doc();
-    if (d != NULL && !d->io_busy && gtk_source_buffer_can_undo(d->buffer))
+    if (d != NULL && !d->io_busy && doc_editable(d) &&
+        gtk_source_buffer_can_undo(d->buffer))
         gtk_source_buffer_undo(d->buffer);
 }
 
@@ -2933,7 +2934,8 @@ static void on_redo(GtkWidget *w, gpointer data)
 {
     (void)w; (void)data;
     Doc *d = current_doc();
-    if (d != NULL && !d->io_busy && gtk_source_buffer_can_redo(d->buffer))
+    if (d != NULL && !d->io_busy && doc_editable(d) &&
+        gtk_source_buffer_can_redo(d->buffer))
         gtk_source_buffer_redo(d->buffer);
 }
 
