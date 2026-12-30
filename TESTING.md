@@ -40,8 +40,10 @@ zero failures. If a display is available, `./build/devedit` launches the GUI.
 - [ ] Change a document's indent mode/width from the status bar.
 - [ ] Pin a tab, close/reopen the app, and confirm the pinned state is restored.
 - [ ] Mark a document read-only, close/reopen the app, and confirm it remains
-      read-only. Undo, Redo, typing, and in-place Save should not modify it.
-      Save As should still let you export a separate copy.
+      read-only. Undo, Redo, typing, in-place Save, and encoding/line-ending
+      changes from the status bar should not modify it.
+- [ ] Try Save As back to the original path; it should be refused. Save As to a
+      different path should export a separate copy without changing the source.
 - [ ] Enable Auto-Save, modify a disposable file, and confirm it is saved
       without a modal interruption. Disable Auto-Save afterward.
 
@@ -84,6 +86,9 @@ matches. Keep one matching file open with unsaved changes.
       explicitly say that the workspace scan limit was reached.
 - [ ] Start Save As into a workspace file and run Replace All concurrently;
       the pending Save As target should be treated as reserved.
+- [ ] While Save As is in progress, try opening its destination and try a
+      second Save As to the same destination; neither should create a second
+      writer or load stale contents.
 - [ ] Close a tab while its save is in flight, then run Replace All against
       the same target; the detached save target should remain reserved until
       the save worker finishes.
