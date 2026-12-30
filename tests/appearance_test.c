@@ -22,6 +22,12 @@ static void test_append_css(void)
     CHECK(strstr(css->str, ".devedit-explorer") != NULL, "explorer rules present");
     CHECK(strstr(css->str, ".devedit-explorer button:checked") != NULL,
           "explorer toggle active state is styled");
+    CHECK(strstr(css->str, ".devedit-explorer .explorer-header") != NULL,
+          "explorer header hierarchy is styled");
+    CHECK(strstr(css->str, ".devedit-explorer treeview.view cell") != NULL,
+          "explorer rows have comfortable spacing");
+    CHECK(strstr(css->str, ".devedit-explorer treeview.view row:selected") != NULL,
+          "explorer selection state is styled");
     CHECK(strstr(css->str, ".devedit-activity") != NULL, "activity rules present");
     CHECK(strstr(css->str, ".devedit-tabs") != NULL, "tabs rules present");
     CHECK(strstr(css->str, ".devedit-status") != NULL, "status rules present");
