@@ -28,6 +28,22 @@ void devedit_appearance_append_css(GString *css,
         p->surface, p->text, p->surface, p->text, p->hover, p->overlay, p->text,
         p->muted, p->muted, p->hover, p->text, p->overlay, p->border, p->accent);
 
+    /* Give the Explorer a clear hierarchy: quiet section header,
+     * comfortably spaced rows, and an unmistakable selected item. */
+    g_string_append_printf(css,
+        ".devedit-explorer .explorer-header { background-color: %s;"
+        " border-bottom: 1px solid %s; padding: 5px 8px; }\\n"
+        ".devedit-explorer .explorer-title { color: %s; font-size: 9pt;"
+        " font-weight: 700; }\\n"
+        ".devedit-explorer treeview.view { background-color: %s; color: %s; }\\n"
+        ".devedit-explorer treeview.view row { min-height: 25px; }\\n"
+        ".devedit-explorer treeview.view cell { padding: 3px 5px; }\\n"
+        ".devedit-explorer treeview.view row:hover { background-color: %s; }\\n"
+        ".devedit-explorer treeview.view row:selected { background-color: %s;"
+        " color: %s; }\\n",
+        p->surface, p->border, p->muted, p->surface, p->text,
+        p->hover, p->overlay, p->text);
+
     g_string_append_printf(css,
         ".devedit-activity { background-color: %s; border-right: 1px solid %s;"
         " padding: 8px 3px; }\n"
