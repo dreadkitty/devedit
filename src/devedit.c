@@ -927,6 +927,66 @@ static gboolean t_paste_eol(const char *dir)
     return ok;
 }
 
+static gboolean t_bom16be(const char *dir)
+{
+    const char *name = "UTF-16BE BOM"; gboolean ok = TRUE;
+    g_autofree gchar *p = g_build_filename(dir, "bom16be.txt", NULL);
+    g_autoptr(GError) e = NULL;
+    const guint8 raw[] = { 0xFE, 0xFF, 0, 'h', 0, 'i' };
+    CHECK(fixture_write(p, raw, sizeof raw), "fixture");
+    LoadResult *r = load_sync(p, &e);
+    CHECK(r != NULL, e ? e->message : "load");
+    if (r) {
+        CHECK(text_is(r, "hi") && r->bom && r->encoding == ENC_UTF16BE, "meta");
+        g_clear_error(&e);
+        g_autofree SaveResult *sr = save_sync(mk_req(p, "hi", ENC_UTF16BE, TRUE, NL_LF, FALSE, NULL, FALSE), &e);
+        CHECK(sr != NULL, e ? e->message : "save");
+        CHECK(bytes_equal_file(p, raw, sizeof raw), "bytes");
+        load_result_free(r);
+    }
+    g_unlink(p);
+    return ok;
+}
+
+static gboolean t_mtime_ok(const char *dir)
+{
+    const char *name = "mtime check passes when unchanged"; gboolean ok = TRUE;
+    g_autofree gchar *p = g_build_filename(dir, "mtime.txt", NULL);
+    g_autoptr(GError) e = NULL;
+    CHECK(fixture_write(p, "one\n", 4), "fixture");
+    LoadResult *r = load_sync(p, &e);
+    CHECK(r != NULL, e ? e->message : "load");
+    if (r) {
+        g_clear_error(&e);
+        g_autofree SaveResult *sr = save_sync(mk_req(p, "two\n", ENC_UTF8, FALSE, NL_LF, TRUE, r, FALSE), &e);
+        CHECK(sr != NULL, e ? e->message : "save");
+        CHECK(bytes_equal_file(p, "two\n", 4), "bytes");
+        load_result_free(r);
+    }
+    g_unlink(p);
+    return ok;
+}
+
+static gboolean transform_is(const char *input, gboolean trim, gboolean final_nl,
+                             const char *expect)
+{
+    g_autofree gchar *out = dev_document_transform_text(input, trim, final_nl);
+    return out != NULL && g_strcmp0(out, expect) == 0;
+}
+
+static gboolean t_transform(const char *dir)
+{
+    const char *name = "save transforms (trim trailing, final newline)"; gboolean ok = TRUE;
+    (void)dir;
+    CHECK(transform_is("a  \nb\t\n", TRUE, FALSE, "a\nb\n"), "trim trailing");
+    CHECK(transform_is("a  \nb\t\n", FALSE, FALSE, "a  \nb\t\n"), "passthrough");
+    CHECK(transform_is("a\nb", FALSE, TRUE, "a\nb\n"), "final newline added");
+    CHECK(transform_is("a\nb\n", FALSE, TRUE, "a\nb\n"), "final newline not doubled");
+    CHECK(transform_is("", FALSE, TRUE, ""), "empty stays empty");
+    CHECK(transform_is("a  ", TRUE, TRUE, "a\n"), "trim plus final newline");
+    return ok;
+}
+
 static int run_selftests(void)
 {
     g_autoptr(GError) e = NULL;
@@ -938,7 +998,8 @@ static int run_selftests(void)
     gboolean (*tests[])(const char *) = {
         t_lf, t_crlf_nonl, t_cr, t_bom8, t_bom16, t_symlink, t_hardlink,
         t_mode0600, t_rodir, t_badutf8, t_nul, t_empty, t_oversize,
-        t_fifo, t_external, t_mixed, t_newfile, t_backup, t_paste_eol
+        t_fifo, t_external, t_mixed, t_newfile, t_backup, t_paste_eol,
+        t_bom16be, t_mtime_ok, t_transform
     };
     int passed = 0, failed = 0;
     for (gsize i = 0; i < G_N_ELEMENTS(tests); i++) {
