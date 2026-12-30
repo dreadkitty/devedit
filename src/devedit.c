@@ -38,12 +38,13 @@
 #include "document_text.h"
 #include "bookmarks.h"
 #include "completion.h"
+#include "config.h"
 
 #define DEVEDIT_MAX_FILE_SIZE ((gsize)50u * 1024u * 1024u)
 #define DEVEDIT_HUGE_SIZE     ((gsize)5u * 1024u * 1024u)
 #define DEVEDIT_LONG_LINE     ((gsize)10000u)
 #define DEVEDIT_READ_CHUNK    65536u
-#define N_THEMES              12
+#define N_THEMES              6
 #define MAX_RECENT            12
 #define MAX_SESSION           64
 #define SESSION_PIN           1
@@ -1590,7 +1591,6 @@ static Prefs prefs = {
     TRUE, 0, TRUE, TRUE, TRUE, 80u, TRUE, 4u, FALSE, TRUE, TRUE, TRUE, TRUE, 0,
     1100, 750, FALSE, FALSE, FALSE, FALSE
 };
-static gboolean prefs_fresh = FALSE;
 static gchar *workspace_root;
 
 static gchar *recent_paths[MAX_RECENT];
@@ -1683,25 +1683,8 @@ static void prefs_load(void)
             for (gsize i = 0; i < fn && i < (gsize)session_count; i++)
                 session_flags[i] = (gint)g_ascii_strtoll(flist[i], NULL, 10);
         }
-    } else {
-        prefs_fresh = TRUE;
     }
     g_key_file_free(kf);
-}
-
-static void detect_system_theme(void)
-{
-    if (!prefs_fresh) return;
-    GtkSettings *settings = gtk_settings_get_default();
-    gboolean prefer_dark = FALSE;
-    g_autofree gchar *theme_name = NULL;
-    g_object_get(settings,
-                 "gtk-application-prefer-dark-theme", &prefer_dark,
-                 "gtk-theme-name", &theme_name, NULL);
-    if (theme_name != NULL && strstr(theme_name, "dark") != NULL)
-        prefer_dark = TRUE;
-    prefs.theme = prefer_dark ? 0 : 8;
-    prefs.dark = prefer_dark;
 }
 
 static void prefs_save(void)
@@ -1933,6 +1916,7 @@ static void on_open_folder(GtkWidget *widget, gpointer data);
 static void on_refresh_workspace(GtkWidget *widget, gpointer data);
 static void on_sidebar_toggle(GtkWidget *widget, gpointer data);
 static void on_sidebar_page(GtkWidget *widget, gpointer data);
+static void show_sidebar_page(gboolean search);
 static void on_split(GtkWidget *widget, gpointer data);
 
 static gboolean on_pair_key(GtkWidget *view, GdkEventKey *event, gpointer data)
@@ -2143,9 +2127,10 @@ static void apply_view_prefs(Doc *d)
 }
 
 /* ------------------------------ themes ----------------------------- */
-/* Eight dark and four light palettes. Each theme's chrome is matched to the
- * background of its GtkSourceView scheme so the editor and the UI read as one
- * surface. */
+/* Six curated dark palettes. Each theme ships its own GtkSourceView style
+ * scheme (data/styles/) so the editor canvas, gutter, current line and
+ * selection match the chrome exactly. Scheme ids are resolved from
+ * DEEDIT_STYLES_DIR; unknown ids fall back to oblivion. */
 
 typedef struct {
     const char *name, *scheme;
@@ -2157,66 +2142,36 @@ typedef struct {
 } ThemeDef;
 
 static const ThemeDef themes[N_THEMES] = {
-  { "DevEdit Graphite", "oblivion", TRUE,
+  { "DevEdit Graphite", "devedit-graphite", TRUE,
     "#2e3436", "#252831", "#303440", "#424758", "#383d4d",
     "#e0e1eb", "#a2a6bc",
     "#8b9dff", "#4ec9b0",
     "#89d185", "#e5c07b", "#e06c75", "#61afef" },
-  { "Midnight", "cobalt", TRUE,
-    "#002240", "#001c36", "#0a3055", "#1c4468", "#123a5e",
-    "#dbe9ff", "#8fb3d9",
-    "#5b9eff", "#a78bfa",
-    "#34d399", "#fbbf24", "#f87171", "#38bdf8" },
-  { "Amber", "oblivion", TRUE,
-    "#2e3436", "#2a2a26", "#3d3a30", "#55503f", "#464234",
-    "#ece5d2", "#a8a292",
-    "#f0a020", "#ff6b3d",
-    "#3ddc84", "#ffc857", "#ff5c5c", "#4cc9f0" },
-  { "Forest", "oblivion", TRUE,
-    "#2e3436", "#27302b", "#35423a", "#48584d", "#3f4d43",
-    "#d9e8dc", "#93a89a",
-    "#4ade80", "#86efac",
-    "#4ade80", "#fbbf24", "#f87171", "#38bdf8" },
-  { "Violet", "oblivion", TRUE,
-    "#2e3436", "#2b2936", "#383447", "#4f4963", "#413c54",
-    "#e8e4f5", "#a29cba",
+  { "Dracula", "devedit-dracula", TRUE,
+    "#282a36", "#21222c", "#383b4d", "#44475a", "#44475a",
+    "#f8f8f2", "#6272a4",
     "#bd93f9", "#ff79c6",
     "#50fa7b", "#f1fa8c", "#ff5555", "#8be9fd" },
-  { "Frost", "cobalt", TRUE,
-    "#002240", "#04263f", "#1b3a5c", "#2f5273", "#244663",
-    "#e8f0f8", "#9db4c8",
+  { "Catppuccin Mocha", "devedit-catppuccin-mocha", TRUE,
+    "#1e1e2e", "#181825", "#313244", "#45475a", "#45475a",
+    "#cdd6f4", "#9399b2",
+    "#89b4fa", "#cba6f7",
+    "#a6e3a1", "#f9e2af", "#f38ba8", "#89dceb" },
+  { "Nord", "devedit-nord", TRUE,
+    "#2e3440", "#272c36", "#3b4252", "#434c5e", "#434c5e",
+    "#d8dee9", "#7b88a1",
     "#88c0d0", "#81a1c1",
     "#a3be8c", "#ebcb8b", "#bf616a", "#81a1c1" },
-  { "Crimson", "solarized-dark", TRUE,
-    "#002b36", "#2a1522", "#3a1c2e", "#55293f", "#47223a",
-    "#f5dbe4", "#b78e9c",
-    "#ff3d7a", "#ff8a5c",
-    "#34d399", "#fbbf24", "#ff5c5c", "#38bdf8" },
-  { "Solar Dark", "solarized-dark", TRUE,
-    "#002b36", "#00252e", "#073642", "#2b5561", "#0f4450",
-    "#eee8d5", "#93a1a1",
-    "#268bd2", "#2aa198",
-    "#859900", "#b58900", "#dc322f", "#2aa198" },
-  { "Solar Light", "solarized-light", FALSE,
-    "#fdf6e3", "#eee8d5", "#f5efdc", "#d8d2c0", "#e8e2cf",
-    "#333333", "#6c7a80",
-    "#268bd2", "#2aa198",
-    "#859900", "#f5e6a8", "#dc322f", "#2aa198" },
-  { "Daylight", "classic", FALSE,
-    "#fafafa", "#f0f0f0", "#ffffff", "#d0d0d0", "#e8e8e8",
-    "#1a1a1a", "#5f5f5f",
-    "#0b6bcb", "#0a7d6d",
-    "#1a7f37", "#fff3cd", "#cf222e", "#0969da" },
-  { "Kate Light", "kate", FALSE,
-    "#f8f7f6", "#efedeb", "#ffffff", "#d8d4d0", "#e4e0dc",
-    "#1e1e1e", "#6e6a66",
-    "#1c6fc4", "#0a7d6d",
-    "#1a7f37", "#9a6700", "#cf222e", "#0969da" },
-  { "Tango Light", "tango", FALSE,
-    "#f3f3f3", "#e8e8e8", "#ffffff", "#c8c8c8", "#dcdcdc",
-    "#1a1a1a", "#5f5f5f",
-    "#3465a4", "#4e9a06",
-    "#4e9a06", "#c4a000", "#cc0000", "#3465a4" },
+  { "Tokyo Night", "devedit-tokyo-night", TRUE,
+    "#1a1b26", "#16161e", "#24283b", "#3b4261", "#2f3548",
+    "#c0caf5", "#7982a9",
+    "#7aa2f7", "#bb9af7",
+    "#9ece6a", "#e0af68", "#f7768e", "#7dcfff" },
+  { "One Dark", "devedit-one-dark", TRUE,
+    "#282c34", "#21252b", "#2c313c", "#3e4451", "#3e4451",
+    "#abb2bf", "#7f848e",
+    "#61afef", "#c678dd",
+    "#98c379", "#e5c07b", "#e06c75", "#56b6c2" },
 };
 
 static const ThemeDef *cur_theme(void)
@@ -2358,10 +2313,13 @@ static gchar *theme_css(void)
     devedit_appearance_append_css(s, &palette);
     g_string_append_printf(s,
         ".devedit-topbar { background-color: %s; border-bottom: 1px solid %s; padding: 5px 12px; }\n"
-        ".devedit-brand { color: %s; font-size: 12pt; font-weight: 700; }\n"
+        ".devedit-brand { background-image: none; background-color: transparent;"
+        " border: none; box-shadow: none; color: %s; font-size: 12pt;"
+        " font-weight: 700; padding: 3px 9px; border-radius: 6px; }\n"
+        ".devedit-brand:hover { background-color: %s; }\n"
         ".devedit-topbar button { padding: 3px 9px; border-radius: 6px; }\n"
         ".devedit-hint { color: %s; font-size: 12pt; }\n",
-        t->surface, t->border, t->accent, t->muted);
+        t->surface, t->border, t->accent, t->hover, t->muted);
     return g_string_free(s, FALSE);
 }
 
@@ -5326,8 +5284,8 @@ static void p_theme_cycle(void){ cmd_cycle_theme(); }
 static void p_open_folder(void) { on_open_folder(NULL, NULL); }
 static void p_refresh_workspace(void) { on_refresh_workspace(NULL, NULL); }
 static void p_toggle_sidebar(void) { on_sidebar_toggle(NULL, NULL); }
-static void p_explorer(void) { on_sidebar_page(NULL, NULL); }
-static void p_workspace_search(void) { on_sidebar_page(NULL, GINT_TO_POINTER(1)); }
+static void p_explorer(void) { show_sidebar_page(FALSE); }
+static void p_workspace_search(void) { show_sidebar_page(TRUE); }
 static void p_split(void) { on_split(NULL, NULL); }
 
 static const PaletteCmd palette_cmds[] = {
@@ -5905,7 +5863,7 @@ static void on_open_folder(GtkWidget *widget, gpointer data)
     if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
         g_autofree gchar *root = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dialog));
         workspace_explorer_set_root(app.explorer, root);
-        on_sidebar_page(NULL, NULL);
+        show_sidebar_page(FALSE);
     }
     gtk_widget_destroy(dialog);
 }
@@ -5924,11 +5882,8 @@ static void on_sidebar_toggle(GtkWidget *widget, gpointer data)
     app.sidebar_updating = FALSE;
 }
 
-static void on_sidebar_page(GtkWidget *widget, gpointer data)
+static void show_sidebar_page(gboolean search)
 {
-    (void)widget;
-    if (app.sidebar_updating) return;
-    gboolean search = GPOINTER_TO_INT(data) != 0;
     gtk_widget_show(app.sidebar);
     gtk_stack_set_visible_child_name(GTK_STACK(app.sidebar_stack),
                                      search ? "search" : "explorer");
@@ -5941,6 +5896,21 @@ static void on_sidebar_page(GtkWidget *widget, gpointer data)
         Doc *d = current_doc();
         if (d != NULL) workspace_explorer_reveal(app.explorer, d->path);
     }
+}
+
+static void on_sidebar_page(GtkWidget *widget, gpointer data)
+{
+    (void)widget;
+    if (app.sidebar_updating) return;
+    gboolean search = GPOINTER_TO_INT(data) != 0;
+    const gchar *page = search ? "search" : "explorer";
+    if (gtk_widget_get_visible(app.sidebar) &&
+        g_strcmp0(gtk_stack_get_visible_child_name(GTK_STACK(app.sidebar_stack)),
+                  page) == 0) {
+        on_sidebar_toggle(NULL, NULL);
+        return;
+    }
+    show_sidebar_page(search);
 }
 
 static void close_split(void)
@@ -6338,8 +6308,11 @@ static void build_ui(void)
     /* Compact header with local workspace actions. */
     GtkWidget *topbar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     devedit_appearance_add_class(topbar, "devedit-topbar");
-    GtkWidget *brand = gtk_label_new("DevEdit");
+    GtkWidget *brand = gtk_button_new_with_label("DevEdit");
     devedit_appearance_add_class(brand, "devedit-brand");
+    gtk_widget_set_tooltip_text(brand, "Toggle sidebar (Ctrl+B)");
+    atk_object_set_name(gtk_widget_get_accessible(brand), "Toggle sidebar");
+    g_signal_connect(brand, "clicked", G_CALLBACK(on_sidebar_toggle), NULL);
     gtk_box_pack_start(GTK_BOX(topbar), brand, FALSE, FALSE, 4);
     GtkWidget *command_button = gtk_button_new_with_label("Command Palette");
     gtk_button_set_image(GTK_BUTTON(command_button),
@@ -6541,6 +6514,36 @@ static gint run_smoke_test(void)
     SMOKE_CHECK(gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook)) >= 1,
                 "at least one document tab");
 
+    GtkSourceStyleSchemeManager *sm = gtk_source_style_scheme_manager_get_default();
+    for (gint i = 0; i < N_THEMES; i++) {
+        GtkSourceStyleScheme *sc =
+            gtk_source_style_scheme_manager_get_scheme(sm, themes[i].scheme);
+        SMOKE_CHECK(sc != NULL, themes[i].name);
+        if (sc == NULL) continue;
+        SMOKE_CHECK(gtk_source_style_scheme_get_style(sc, "text") != NULL &&
+                    gtk_source_style_scheme_get_style(sc, "current-line") != NULL &&
+                    gtk_source_style_scheme_get_style(sc, "line-numbers") != NULL &&
+                    gtk_source_style_scheme_get_style(sc, "selection") != NULL,
+                    "theme defines canvas styles");
+        g_autofree gchar *xmlname = g_strdup_printf("%s.xml", themes[i].scheme);
+        g_autofree gchar *xmlpath = g_build_filename(DEEDIT_STYLES_DIR, xmlname, NULL);
+        g_autofree gchar *xml = NULL;
+        SMOKE_CHECK(g_file_get_contents(xmlpath, &xml, NULL, NULL),
+                    "scheme xml readable");
+        if (xml == NULL) continue;
+        const gchar *text_style = strstr(xml, "name=\"text\"");
+        const gchar *background = text_style != NULL
+            ? strstr(text_style, "background=\"") : NULL;
+        gboolean match = FALSE;
+        if (background != NULL) {
+            const gchar *v = background + strlen("background=\"");
+            const gchar *end = strchr(v, '"');
+            match = end != NULL && (gsize)(end - v) == strlen(themes[i].bg) &&
+                    g_ascii_strncasecmp(v, themes[i].bg, end - v) == 0;
+        }
+        SMOKE_CHECK(match, "editor canvas matches chrome background");
+    }
+
 #undef SMOKE_CHECK
     if (failures == 0) g_print("gui-smoke: all checks passed\n");
     return failures == 0 ? 0 : 1;
@@ -6574,7 +6577,8 @@ int main(int argc, char **argv)
     } else {
         gtk_init(&argc, &argv);
     }
-    detect_system_theme();
+    gtk_source_style_scheme_manager_append_search_path(
+        gtk_source_style_scheme_manager_get_default(), DEEDIT_STYLES_DIR);
     g_set_application_name("DevEdit");
     g_set_prgname("devedit");
     build_ui();

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- DevEdit Catppuccin Mocha scheme. Palette: https://catppuccin.com -->
+<style-scheme id="devedit-catppuccin-mocha" _name="DevEdit Catppuccin Mocha" version="1.0">
+  <_description>Dark scheme based on the Catppuccin Mocha palette</_description>
+
+  <style name="text"               foreground="#cdd6f4" background="#1e1e2e"/>
+  <style name="selection"          foreground="#cdd6f4" background="#45475a"/>
+  <style name="cursor"             foreground="#f5e0dc"/>
+  <style name="secondary-cursor"   foreground="#6c7086"/>
+  <style name="current-line"       background="#313244"/>
+  <style name="line-numbers"       foreground="#6c7086" background="#1e1e2e"/>
+  <style name="draw-spaces"        foreground="#45475a"/>
+  <style name="background-pattern" background="#1e1e2e"/>
+  <style name="bracket-match"      foreground="#94e2d5" bold="true"/>
+  <style name="bracket-mismatch"   foreground="#1e1e2e" background="#f38ba8"/>
+  <style name="right-margin"       foreground="#45475a"/>
+  <style name="search-match"       foreground="#1e1e2e" background="#f9e2af"/>
+
+  <style name="def:comment"            foreground="#6c7086" italic="true"/>
+  <style name="def:shebang"            foreground="#6c7086"/>
+  <style name="def:constant"           foreground="#fab387"/>
+  <style name="def:string"             foreground="#a6e3a1"/>
+  <style name="def:special-char"       foreground="#f5c2e7"/>
+  <style name="def:special-constant"   foreground="#f38ba8"/>
+  <style name="def:floating-point"     foreground="#fab387"/>
+  <style name="def:statement"          foreground="#cba6f7"/>
+  <style name="def:type"               foreground="#94e2d5"/>
+  <style name="def:preprocessor"       foreground="#f5c2e7"/>
+  <style name="def:error"              foreground="#f38ba8"/>
+  <style name="def:warning"            foreground="#f9e2af"/>
+  <style name="def:note"               foreground="#89dceb"/>
+  <style name="def:emphasis"           italic="true"/>
+  <style name="def:strong-emphasis"    bold="true"/>
+  <style name="def:heading"            foreground="#89b4fa" bold="true"/>
+  <style name="def:list-marker"        foreground="#f5c2e7"/>
+</style-scheme>

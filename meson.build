@@ -9,6 +9,12 @@ deps = [
   dependency('gio-unix-2.0'),
 ]
 
+# Absolute path to the bundled GtkSourceView style schemes, baked in at
+# build time. Rebuild after moving the source tree.
+conf = configuration_data()
+conf.set_quoted('DEEDIT_STYLES_DIR', meson.current_source_dir() / 'data' / 'styles')
+configure_file(output: 'config.h', configuration: conf)
+
 devedit = executable('devedit',
   sources: files(
     'src/devedit.c',
@@ -22,6 +28,7 @@ devedit = executable('devedit',
     'src/workspace.c',
   ),
   dependencies: deps,
+  include_directories: include_directories('.'),
   install: true,
 )
 
