@@ -25,7 +25,8 @@ static gint compare_words(gconstpointer a, gconstpointer b)
     return g_strcmp0(*(const gchar *const *)a, *(const gchar *const *)b);
 }
 
-gchar **dev_completion_candidates(GtkTextBuffer *buffer, const gchar *prefix)
+gchar **dev_completion_candidates(GtkTextBuffer *buffer, const gchar *prefix,
+                                   const gchar *exclude_word)
 {
     GtkTextIter start, end;
     gtk_text_buffer_get_bounds(buffer, &start, &end);
@@ -44,6 +45,7 @@ gchar **dev_completion_candidates(GtkTextBuffer *buffer, const gchar *prefix)
             p = g_utf8_next_char(p);
         gchar *word = g_strndup(word_start, (gsize)(p - word_start));
         if (strlen(word) > prefix_len && g_str_has_prefix(word, prefix) &&
+            g_strcmp0(word, exclude_word) != 0 &&
             !g_hash_table_contains(seen, word)) {
             g_hash_table_add(seen, word);
             g_ptr_array_add(words, word);
