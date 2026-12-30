@@ -96,17 +96,16 @@ static void test_marks_track_edits(void)
     g_object_unref(b);
 }
 
-
 static void test_bookmark_stays_with_line_when_split_at_start(void)
 {
-    GtkTextBuffer *b = make_buffer("a\\nb\\nc");
+    GtkTextBuffer *b = make_buffer("a\nb\nc");
     DevBookmarks *bs = dev_bookmarks_new(b);
     place_cursor_line(b, 1);
     dev_bookmarks_toggle(bs);
 
     GtkTextIter start;
     gtk_text_buffer_get_iter_at_line(b, &start, 1);
-    gtk_text_buffer_insert(b, &start, "inserted\\n", -1);
+    gtk_text_buffer_insert(b, &start, "inserted\n", -1);
 
     GArray *lines = g_array_new(FALSE, FALSE, sizeof(gint));
     dev_bookmarks_lines(bs, lines);
