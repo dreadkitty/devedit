@@ -5948,6 +5948,8 @@ static void build_ui(void)
     gtk_menu_shell_append(GTK_MENU_SHELL(file_menu), gtk_separator_menu_item_new());
     add_menu_item(file_menu, "_Reload from Disk", GDK_KEY_F5, 0,
                   G_CALLBACK(cb_reload), NULL);
+    add_menu_item(file_menu, "Toggle _Read-Only", 0, 0,
+                  G_CALLBACK(cb_readonly), NULL);
     add_menu_item(file_menu, "Re_open Closed Tab", GDK_KEY_t,
                   GDK_CONTROL_MASK | GDK_SHIFT_MASK, G_CALLBACK(cb_reopen), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(file_menu), gtk_separator_menu_item_new());
@@ -6027,6 +6029,8 @@ static void build_ui(void)
     add_menu_item(edit_menu, "_Go to Line\u2026", GDK_KEY_g, GDK_CONTROL_MASK,
                   G_CALLBACK(cb_goto), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(edit_menu), gtk_separator_menu_item_new());
+    add_menu_item(edit_menu, "_Preferences", 0, 0,
+                  G_CALLBACK(on_preferences), NULL);
     add_menu_item(edit_menu, "_Command Palette\u2026", GDK_KEY_p,
                   GDK_CONTROL_MASK | GDK_SHIFT_MASK, G_CALLBACK(cb_palette), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(menubar), edit_item);
@@ -6095,10 +6099,7 @@ static void build_ui(void)
                   G_CALLBACK(on_zoom_reset), NULL);
     add_menu_item(view_menu, "_Fullscreen", GDK_KEY_F11, 0,
                   G_CALLBACK(on_fullscreen), NULL);
-    add_menu_item(view_menu, "Toggle _Read-Only", 0, 0,
-                  G_CALLBACK(cb_readonly), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(view_menu), gtk_separator_menu_item_new());
-    add_menu_item(view_menu, "_Preferences", 0, 0, G_CALLBACK(on_preferences), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(menubar), view_item);
 
     /* Help menu */
