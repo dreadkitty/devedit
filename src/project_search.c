@@ -105,7 +105,8 @@ static void search_text(const gchar *path, const gchar *text, gsize length,
         const gchar *line_end = next != NULL ? next : end;
         g_autofree gchar *line_text = g_strndup(line, (gsize)(line_end - line));
         g_autofree gchar *folded = match_case ? NULL : g_utf8_casefold(line_text, -1);
-        if (strstr(match_case ? line_text : folded, needle) != NULL) {
+        const gchar *haystack = match_case ? line_text : folded;
+        if (haystack != NULL && strstr(haystack, needle) != NULL) {
             SearchMatch *match = g_new0(SearchMatch, 1);
             match->path = g_strdup(path);
             match->line = line_number;
