@@ -39,7 +39,7 @@
 #define DEVEDIT_HUGE_SIZE     ((gsize)5u * 1024u * 1024u)
 #define DEVEDIT_LONG_LINE     ((gsize)10000u)
 #define DEVEDIT_READ_CHUNK    65536u
-#define N_THEMES              8
+#define N_THEMES              10
 #define MAX_RECENT            12
 #define MAX_SESSION           64
 #define QOPEN_MAX             1500u
@@ -987,6 +987,20 @@ static gboolean t_transform(const char *dir)
     return ok;
 }
 
+static gboolean t_word_count(const char *dir)
+{
+    const char *name = "word and character count"; gboolean ok = TRUE;
+    (void)dir;
+    gsize w = 0, c = 0;
+    dev_document_count("hello world", &w, &c);
+    CHECK(w == 2 && c == 11, "two words");
+    dev_document_count("  one\ttwo\nthree  ", &w, &c);
+    CHECK(w == 3 && c == 17, "whitespace handling");
+    dev_document_count("", &w, &c);
+    CHECK(w == 0 && c == 0, "empty input");
+    return ok;
+}
+
 static int run_selftests(void)
 {
     g_autoptr(GError) e = NULL;
@@ -999,7 +1013,7 @@ static int run_selftests(void)
         t_lf, t_crlf_nonl, t_cr, t_bom8, t_bom16, t_symlink, t_hardlink,
         t_mode0600, t_rodir, t_badutf8, t_nul, t_empty, t_oversize,
         t_fifo, t_external, t_mixed, t_newfile, t_backup, t_paste_eol,
-        t_bom16be, t_mtime_ok, t_transform
+        t_bom16be, t_mtime_ok, t_transform, t_word_count
     };
     int passed = 0, failed = 0;
     for (gsize i = 0; i < G_N_ELEMENTS(tests); i++) {
@@ -1294,6 +1308,7 @@ static void cmd_sort_lines(Doc *d);
 static void cmd_kill_backward(Doc *d);
 static void cmd_match_bracket(Doc *d);
 static void cmd_toggle_readonly(Doc *d);
+static void cmd_count_words(Doc *d);
 static void cmd_open_line(Doc *d, gboolean above);
 static void cmd_search_word_at_cursor(void);
 static void on_theme_selected(GtkCheckMenuItem *item, gpointer data);
@@ -1472,6 +1487,16 @@ static const ThemeDef themes[N_THEMES] = {
     "#eee8d5", "#93a1a1",
     "#268bd2", "#2aa198",
     "#859900", "#b58900", "#dc322f", "#2aa198" },
+  { "Solar Light", "solarized-light", FALSE,
+    "#fdf6e3", "#eee8d5", "#f5efdc", "#d8d2c0", "#e8e2cf",
+    "#333333", "#6c7a80",
+    "#268bd2", "#2aa198",
+    "#859900", "#f5e6a8", "#dc322f", "#2aa198" },
+  { "Daylight", "classic", FALSE,
+    "#fafafa", "#f0f0f0", "#ffffff", "#d0d0d0", "#e8e8e8",
+    "#1a1a1a", "#5f5f5f",
+    "#0b6bcb", "#0a7d6d",
+    "#1a7f37", "#fff3cd", "#cf222e", "#0969da" },
 };
 
 static const ThemeDef *cur_theme(void)
@@ -3105,6 +3130,27 @@ static void cmd_toggle_readonly(Doc *d)
     refresh_ui();
 }
 
+static void cmd_count_words(Doc *d)
+{
+    if (d == NULL) return;
+    GtkTextBuffer *b = GTK_TEXT_BUFFER(d->buffer);
+    GtkTextIter s, e;
+    gboolean selected = gtk_text_buffer_get_selection_bounds(b, &s, &e);
+    if (!selected) gtk_text_buffer_get_bounds(b, &s, &e);
+    g_autofree gchar *text = gtk_text_buffer_get_text(b, &s, &e, FALSE);
+    gsize words = 0, chars = 0;
+    dev_document_count(text, &words, &chars);
+    g_autofree gchar *msg = g_strdup_printf("%s%" G_GSIZE_FORMAT
+        " words, %" G_GSIZE_FORMAT " characters",
+        selected ? "Selection: " : "", words, chars);
+    GtkWidget *dlg = gtk_message_dialog_new(GTK_WINDOW(app.window),
+        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+        GTK_MESSAGE_INFO, GTK_BUTTONS_CLOSE, "%s", "Word Count");
+    g_object_set(dlg, "secondary-text", msg, NULL);
+    gtk_dialog_run(GTK_DIALOG(dlg));
+    gtk_widget_destroy(dlg);
+}
+
 static void cmd_open_line(Doc *d, gboolean above)
 {
     if (d->io_busy) return;
@@ -3782,6 +3828,7 @@ static void p_sort(void)    { Doc *d = current_doc(); if (d) cmd_sort_lines(d); 
 static void p_kill_back(void){ Doc *d = current_doc(); if (d) cmd_kill_backward(d); }
 static void p_match(void)   { Doc *d = current_doc(); if (d) cmd_match_bracket(d); }
 static void p_readonly(void){ Doc *d = current_doc(); if (d) cmd_toggle_readonly(d); }
+static void p_count_words(void){ Doc *d = current_doc(); if (d) cmd_count_words(d); }
 static void p_open_above(void) { Doc *d = current_doc(); if (d) cmd_open_line(d, TRUE); }
 static void p_open_below(void) { Doc *d = current_doc(); if (d) cmd_open_line(d, FALSE); }
 static void p_up(void)         { Doc *d = current_doc(); if (d) cmd_move_line(d, -1); }
@@ -3833,6 +3880,7 @@ static const PaletteCmd palette_cmds[] = {
     { "Sort Lines", "Edit", "", p_sort },
     { "Kill Line to Start", "Edit", "", p_kill_back },
     { "Go to Matching Bracket", "Edit", "", p_match },
+    { "Count Words", "Edit", "", p_count_words },
     { "Insert Line Above",   "Edit",   "Ctrl+Shift+Enter", p_open_above },
     { "Insert Line Below",   "Edit",   "Ctrl+Enter",   p_open_below },
     { "Move Line Up",        "Edit",   "Alt+Up",       p_up },
@@ -4117,6 +4165,7 @@ static void cb_sort_lines(GtkWidget *w, gpointer d)   { (void)w; (void)d; Doc *d
 static void cb_kill_backward(GtkWidget *w, gpointer d){ (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_kill_backward(doc); }
 static void cb_match_bracket(GtkWidget *w, gpointer d){ (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_match_bracket(doc); }
 static void cb_readonly(GtkWidget *w, gpointer d)     { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_toggle_readonly(doc); }
+static void cb_count_words(GtkWidget *w, gpointer d)  { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_count_words(doc); }
 static void cb_open_above(GtkWidget *w, gpointer d) { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_open_line(doc, TRUE); }
 static void cb_open_below(GtkWidget *w, gpointer d) { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_open_line(doc, FALSE); }
 static void cb_move_up(GtkWidget *w, gpointer d)    { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_move_line(doc, -1); }
@@ -4594,6 +4643,7 @@ static void build_ui(void)
     add_menu_item(edit_menu, "Sort _Lines", 0, 0, G_CALLBACK(cb_sort_lines), NULL);
     add_menu_item(edit_menu, "Kill Line to _Start", 0, 0, G_CALLBACK(cb_kill_backward), NULL);
     add_menu_item(edit_menu, "Go to Matching _Bracket", 0, 0, G_CALLBACK(cb_match_bracket), NULL);
+    add_menu_item(edit_menu, "Count _Words", 0, 0, G_CALLBACK(cb_count_words), NULL);
     add_menu_item(edit_menu, "Insert Line _Above", GDK_KEY_Return,
                   GDK_CONTROL_MASK | GDK_SHIFT_MASK, G_CALLBACK(cb_open_above), NULL);
     add_menu_item(edit_menu, "Insert Line _Below", GDK_KEY_Return,

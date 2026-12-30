@@ -27,3 +27,24 @@ gchar *dev_document_transform_text(const gchar *text, gboolean trim_trailing,
         g_string_append_c(result, '\n');
     return g_string_free(result, FALSE);
 }
+
+void dev_document_count(const gchar *text, gsize *words, gsize *chars)
+{
+    g_return_if_fail(text != NULL);
+    gsize w = 0, c = 0;
+    gboolean in_word = FALSE;
+    const gchar *p = text;
+    while (*p != '\0') {
+        gunichar ch = g_utf8_get_char(p);
+        c++;
+        if (g_unichar_isspace(ch)) {
+            in_word = FALSE;
+        } else if (!in_word) {
+            w++;
+            in_word = TRUE;
+        }
+        p = g_utf8_next_char(p);
+    }
+    if (words != NULL) *words = w;
+    if (chars != NULL) *chars = c;
+}
