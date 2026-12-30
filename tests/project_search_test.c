@@ -402,6 +402,9 @@ static void test_search_edges(void)
         CHECK(count_top_rows(model) == 2, "symlink dir and oversized file skipped");
         CHECK(count_match_rows(model) == 2, "only real files matched");
     }
+    GtkWidget *status = find_status(panel);
+    CHECK(status != NULL && strstr(gtk_label_get_text(GTK_LABEL(status)), "1 file skipped") != NULL,
+          "oversized files are reported as skipped");
     gtk_widget_destroy(panel);
     g_object_unref(panel);
 
