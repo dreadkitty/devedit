@@ -285,8 +285,8 @@ static void test_search_edges(void)
     }
     GtkWidget *status = find_status(panel);
     CHECK(status != NULL &&
-          strstr(gtk_label_get_text(GTK_LABEL(status)), "limit reached") == NULL,
-          "exactly 500 matches do not report truncation");
+          strstr(gtk_label_get_text(GTK_LABEL(status)), "500-result display cap") != NULL,
+          "exactly 500 matches describe the display cap without claiming hidden results");
 
     /* More than 500 results are capped and the status notes the limit. */
     gtk_entry_set_text(GTK_ENTRY(entry), "needle");
@@ -299,8 +299,8 @@ static void test_search_edges(void)
     }
     status = find_status(panel);
     CHECK(status != NULL &&
-          strstr(gtk_label_get_text(GTK_LABEL(status)), "limit reached") != NULL,
-          "status notes the result limit");
+          strstr(gtk_label_get_text(GTK_LABEL(status)), "500-result display cap") != NULL,
+          "over-limit results note the display cap");
     gtk_widget_destroy(panel);
     g_object_unref(panel);
 
