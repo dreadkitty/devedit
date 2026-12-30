@@ -12,10 +12,12 @@ gboolean dev_completion_is_word_char(gunichar c);
 gchar *dev_completion_prefix_at(GtkTextBuffer *buffer, const GtkTextIter *cursor);
 
 /* Return a newly allocated, NULL-terminated array of the unique words in
- * buffer that start with prefix and are longer than it, sorted in
+ * buffer that start with prefix and are longer than it, excluding the
+ * current word when exclude_word is non-NULL. Results are sorted in
  * case-sensitive alphabetical order. The array's first entry is NULL when
  * nothing matches. Free with g_strfreev(). */
-gchar **dev_completion_candidates(GtkTextBuffer *buffer, const gchar *prefix);
+gchar **dev_completion_candidates(GtkTextBuffer *buffer, const gchar *prefix,
+                                  const gchar *exclude_word);
 
 /* Replace the word characters immediately before the cursor with word and
  * leave the cursor at the end of the inserted text. When no word character
