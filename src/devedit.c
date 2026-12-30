@@ -1462,14 +1462,14 @@ static gboolean t_link_noreplace_fallback(const char *dir)
     g_autofree gchar *tmp = g_build_filename(dir, "link-fallback-temp.txt", NULL);
     g_autofree gchar *path = g_build_filename(dir, "link-fallback-target.txt", NULL);
     g_autofree gchar *contents = NULL;
-    CHECK(fixture_write(tmp, "ours\\n", 5), "write fallback temporary file");
-    CHECK(fixture_write(path, "theirs\\n", 7), "create fallback competing target");
+    CHECK(fixture_write(tmp, "ours\n", 5), "write fallback temporary file");
+    CHECK(fixture_write(path, "theirs\n", 7), "create fallback competing target");
     errno = 0;
     CHECK(link_noreplace(tmp, path) != 0 && errno == EEXIST,
           "link fallback refuses an existing destination");
     CHECK(g_file_get_contents(path, &contents, NULL, NULL),
           "read fallback competing target");
-    CHECK(g_strcmp0(contents, "theirs\\n") == 0,
+    CHECK(g_strcmp0(contents, "theirs\n") == 0,
           "fallback preserves competing target contents");
     g_clear_pointer(&contents, g_free);
     g_unlink(path);
@@ -1479,7 +1479,7 @@ static gboolean t_link_noreplace_fallback(const char *dir)
           "link fallback removes temporary path");
     CHECK(g_file_get_contents(path, &contents, NULL, NULL),
           "read fallback installed target");
-    CHECK(g_strcmp0(contents, "ours\\n") == 0,
+    CHECK(g_strcmp0(contents, "ours\n") == 0,
           "fallback installed the expected bytes");
     g_unlink(path);
     g_unlink(tmp);
