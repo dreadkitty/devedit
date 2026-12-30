@@ -1,0 +1,86 @@
+#include "completion.h"
+
+#include <string.h>
+
+gboolean dev_completion_is_word_char(gunichar c)
+{
+    return c == '_' || g_unichar_isalnum(c);
+}
+
+gchar *dev_completion_prefix_at(GtkTextBuffer *buffer, const GtkTextIter *cursor)
+{
+    GtkTextIter start = *cursor;
+    while (gtk_text_iter_backward_char(&start)) {
+        if (!dev_completion_is_word_char(gtk_text_iter_get_char(&start))) {
+            gtk_text_iter_forward_char(&start);
+            break;
+        }
+    }
+    GtkTextIter end = *cursor;
+    return gtk_text_buffer_get_text(buffer, &start, &end, FALSE);
+}
+
+static gint compare_words(gconstpointer a, gconstpointer b)
+{
+    return g_strcmp0(*(const gchar *const *)a, *(const gchar *const *)b);
+}
+
+gchar **dev_completion_candidates(GtkTextBuffer *buffer, const gchar *prefix)
+{
+    GtkTextIter start, end;
+    gtk_text_buffer_get_bounds(buffer, &start, &end);
+    gchar *text = gtk_text_buffer_get_text(buffer, &start, &end, FALSE);
+    GHashTable *seen = g_hash_table_new(g_str_hash, g_str_equal);
+    GPtrArray *words = g_ptr_array_new();
+    gsize prefix_len = strlen(prefix);
+    const gchar *p = text;
+    while (*p != '\0') {
+        if (!dev_completion_is_word_char(g_utf8_get_char(p))) {
+            p = g_utf8_next_char(p);
+            continue;
+        }
+        const gchar *word_start = p;
+        while (*p != '\0' && dev_completion_is_word_char(g_utf8_get_char(p)))
+            p = g_utf8_next_char(p);
+        gchar *word = g_strndup(word_start, (gsize)(p - word_start));
+        if (strlen(word) > prefix_len && g_str_has_prefix(word, prefix) &&
+            !g_hash_table_contains(seen, word)) {
+            g_hash_table_add(seen, word);
+            g_ptr_array_add(words, word);
+        } else {
+            g_free(word);
+        }
+    }
+    g_free(text);
+    g_hash_table_destroy(seen);
+    g_ptr_array_sort(words, compare_words);
+    g_ptr_array_add(words, NULL);
+    return (gchar **)g_ptr_array_free(words, FALSE);
+}
+
+void dev_completion_apply(GtkTextBuffer *buffer, const gchar *word)
+{
+    GtkTextIter cursor;
+    gtk_text_buffer_get_iter_at_mark(buffer, &cursor,
+                                     gtk_text_buffer_get_insert(buffer));
+    gchar *prefix = dev_completion_prefix_at(buffer, &cursor);
+    gint line = gtk_text_iter_get_line(&cursor);
+    gint start_offset = gtk_text_iter_get_line_offset(&cursor) -
+                        (gint)g_utf8_strlen(prefix, -1);
+    g_free(prefix);
+    if (start_offset < 0) start_offset = 0;
+
+    GtkTextIter start, end;
+    gtk_text_buffer_get_iter_at_line_offset(buffer, &start, line, start_offset);
+    gtk_text_buffer_get_iter_at_line_offset(buffer, &end, line,
+        gtk_text_iter_get_line_offset(&cursor));
+    gtk_text_buffer_delete(buffer, &start, &end);
+
+    gtk_text_buffer_get_iter_at_line_offset(buffer, &start, line, start_offset);
+    gtk_text_buffer_insert(buffer, &start, word, -1);
+
+    GtkTextIter new_cursor;
+    gtk_text_buffer_get_iter_at_line_offset(buffer, &new_cursor, line,
+        start_offset + (gint)g_utf8_strlen(word, -1));
+    gtk_text_buffer_place_cursor(buffer, &new_cursor);
+}

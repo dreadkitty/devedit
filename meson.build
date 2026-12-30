@@ -14,6 +14,7 @@ devedit = executable('devedit',
     'src/devedit.c',
     'src/appearance.c',
     'src/bookmarks.c',
+    'src/completion.c',
     'src/document_text.c',
     'src/edit_commands.c',
     'src/file_index.c',
@@ -70,6 +71,15 @@ document_text_test = executable('document-text-test',
 )
 
 test('document-text', document_text_test)
+
+completion_test = executable('completion-test',
+  sources: files('tests/completion_test.c', 'src/completion.c'),
+  dependencies: deps,
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('completion', completion_test)
 
 workspace_test = executable('workspace-test',
   sources: files('tests/workspace_test.c', 'src/workspace.c'),
