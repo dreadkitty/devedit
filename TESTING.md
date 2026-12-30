@@ -40,7 +40,8 @@ zero failures. If a display is available, `./build/devedit` launches the GUI.
 - [ ] Open Preferences and confirm Editor, Indentation, and Files are separate tabs;
       change one setting in each tab and verify it persists after restart.
 - [ ] On an empty document, confirm the start hint is visible and disappears
-      when typing; verify the Open Folder and Command Palette topbar actions.
+      when typing; verify Open Folder is available from File and the Explorer,
+      and the Command Palette action is available in the topbar.
 - [ ] Try Find, Find/Replace, Quick Open (Ctrl+P), and the command palette
       (Ctrl+Shift+P).
 - [ ] Exercise word completion (Ctrl+Space), word-wise movement/deletion, and
