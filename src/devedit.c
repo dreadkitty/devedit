@@ -1264,7 +1264,7 @@ typedef struct {
     GtkWidget *pos_label, *enc_label, *nl_label, *ins_label, *lang_label, *indent_label;
     GtkWidget *warn_bar, *warn_label;
     GtkWidget *save_item, *save_as_item, *save_btn;
-    GtkWidget *wrap_item, *white_item;
+    GtkWidget *wrap_item, *white_item, *ln_item, *hl_item, *marg_item;
     GtkWidget *lang_combo;   /* intentionally left NULL; language is status-bar only */
     GtkWidget *search_bar, *search_entry, *replace_row, *replace_entry;
     GtkWidget *s_case, *s_word, *s_regex, *s_wrap, *count_label, *search_msg;
@@ -1978,6 +1978,12 @@ static void refresh_ui(void)
         gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(app.wrap_item), prefs.wrap);
     if (app.white_item != NULL)
         gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(app.white_item), prefs.whitespace);
+    if (app.ln_item != NULL)
+        gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(app.ln_item), prefs.line_numbers);
+    if (app.hl_item != NULL)
+        gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(app.hl_item), prefs.highlight_line);
+    if (app.marg_item != NULL)
+        gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(app.marg_item), prefs.right_margin);
     for (gint i = 0; i < app.n_theme_items; i++)
         if (app.theme_items[i] != NULL)
             gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(app.theme_items[i]),
@@ -2720,6 +2726,30 @@ static void on_toggle_white(GtkCheckMenuItem *item, gpointer data)
     (void)data;
     if (app.ui_updating) return;
     prefs.whitespace = gtk_check_menu_item_get_active(item);
+    apply_prefs_to_all();
+}
+
+static void on_toggle_line_numbers(GtkCheckMenuItem *item, gpointer data)
+{
+    (void)data;
+    if (app.ui_updating) return;
+    prefs.line_numbers = gtk_check_menu_item_get_active(item);
+    apply_prefs_to_all();
+}
+
+static void on_toggle_highlight_line(GtkCheckMenuItem *item, gpointer data)
+{
+    (void)data;
+    if (app.ui_updating) return;
+    prefs.highlight_line = gtk_check_menu_item_get_active(item);
+    apply_prefs_to_all();
+}
+
+static void on_toggle_right_margin(GtkCheckMenuItem *item, gpointer data)
+{
+    (void)data;
+    if (app.ui_updating) return;
+    prefs.right_margin = gtk_check_menu_item_get_active(item);
     apply_prefs_to_all();
 }
 
@@ -5138,6 +5168,12 @@ static void build_ui(void)
                                    G_CALLBACK(on_toggle_wrap), prefs.wrap);
     app.white_item = add_check_item(view_menu, "Show _Whitespace",
                                     G_CALLBACK(on_toggle_white), prefs.whitespace);
+    app.ln_item = add_check_item(view_menu, "Show Line _Numbers",
+                                 G_CALLBACK(on_toggle_line_numbers), prefs.line_numbers);
+    app.hl_item = add_check_item(view_menu, "Highlight Current _Line",
+                                 G_CALLBACK(on_toggle_highlight_line), prefs.highlight_line);
+    app.marg_item = add_check_item(view_menu, "Show Right _Margin",
+                                   G_CALLBACK(on_toggle_right_margin), prefs.right_margin);
     gtk_menu_shell_append(GTK_MENU_SHELL(view_menu), gtk_separator_menu_item_new());
     add_menu_item(view_menu, "Zoom _In", GDK_KEY_plus, GDK_CONTROL_MASK,
                   G_CALLBACK(on_zoom_in), NULL);
