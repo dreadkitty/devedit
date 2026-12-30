@@ -5,6 +5,7 @@
 #include "project_search.h"
 
 #include <string.h>
+#include <stdlib.h>
 #include <errno.h>
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -52,6 +53,7 @@ typedef struct {
     gboolean match_case;
     gboolean regex;
     GHashTable *open_paths;
+    GMutex *open_paths_lock; /* borrowed from ProjectSearch; task holds panel alive */
     guint serial;
 } ReplaceRequest;
 
@@ -59,6 +61,7 @@ typedef struct {
     guint occurrences;
     guint files_modified;
     guint files_skipped;
+    gboolean scan_limit_reached;
     GPtrArray *errors;
 } ReplaceResults;
 
@@ -75,6 +78,7 @@ typedef struct {
     gchar *root;
     GPtrArray *snapshots;
     GHashTable *open_paths;
+    GMutex open_paths_lock;
     GCancellable *cancel;
     GCancellable *replace_cancel;
     guint timeout_id;
@@ -348,11 +352,26 @@ static void search_worker(GTask *task, gpointer source, gpointer task_data,
     g_task_return_pointer(task, results, results_free);
 }
 
+/* Open documents use realpath-resolved names; workspace roots may have a
+ * symlinked ancestor even when the selected root itself is not a symlink. */
+static gchar *canonical_existing_path(const gchar *path)
+{
+    char *resolved = realpath(path, NULL);
+    if (resolved != NULL) {
+        gchar *copy = g_strdup(resolved);
+        free(resolved);
+        return copy;
+    }
+    return g_canonicalize_filename(path, NULL);
+}
+
 static gboolean stat_same_file(const struct stat *a, const struct stat *b)
 {
     return a->st_dev == b->st_dev && a->st_ino == b->st_ino &&
            a->st_size == b->st_size && a->st_mtime == b->st_mtime &&
-           a->st_mtim.tv_nsec == b->st_mtim.tv_nsec;
+           a->st_mtim.tv_nsec == b->st_mtim.tv_nsec &&
+           a->st_ctime == b->st_ctime &&
+           a->st_ctim.tv_nsec == b->st_ctim.tv_nsec;
 }
 
 static gboolean replace_file_with_regex(const gchar *path, GRegex *regex,
@@ -361,7 +380,7 @@ static gboolean replace_file_with_regex(const gchar *path, GRegex *regex,
 {
     if (count != NULL) *count = 0;
     if (skipped != NULL) *skipped = FALSE;
-    int fd = g_open(path, O_RDONLY, 0);
+    int fd = g_open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0);
     if (fd < 0) {
         if (skipped != NULL) *skipped = TRUE;
         return FALSE;
@@ -377,12 +396,18 @@ static gboolean replace_file_with_regex(const gchar *path, GRegex *regex,
     guint8 chunk[8192];
     for (;;) {
         gssize n = read(fd, chunk, sizeof chunk);
+        if (n < 0 && errno == EINTR) continue;
         if (n < 0) {
             close(fd);
             if (skipped != NULL) *skipped = TRUE;
             return FALSE;
         }
         if (n == 0) break;
+        if ((gsize)n > SEARCH_MAX_FILE_BYTES - bytes->len) {
+            close(fd);
+            if (skipped != NULL) *skipped = TRUE;
+            return FALSE;
+        }
         g_byte_array_append(bytes, chunk, (guint)n);
     }
     close(fd);
@@ -415,7 +440,8 @@ static gboolean replace_file_with_regex(const gchar *path, GRegex *regex,
     gsize total = strlen(new_text);
     while (written < total) {
         gssize n = write(tmpfd, new_text + written, total - written);
-        if (n < 0) { ok = FALSE; break; }
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) { ok = FALSE; break; }
         written += (gsize)n;
     }
     if (ok && fchmod(tmpfd, st.st_mode & 07777) != 0) ok = FALSE;
@@ -455,18 +481,26 @@ gboolean devedit_project_replace_file(const gchar *path, const gchar *query,
 }
 
 static void replace_file(const gchar *path, GRegex *regex, const gchar *repl,
-                         GHashTable *open_paths, ReplaceResults *results,
-                         GCancellable *cancel)
+                         GHashTable *open_paths, GMutex *open_paths_lock,
+                         ReplaceResults *results, GCancellable *cancel)
 {
     (void)cancel;
-    if (g_hash_table_contains(open_paths, path)) {
+    /* Keep the open-path set stable through the atomic rewrite. Opening or
+     * closing a tab updates this set on the UI thread under the same lock. */
+    g_mutex_lock(open_paths_lock);
+    g_autofree gchar *canonical = canonical_existing_path(path);
+    if (g_hash_table_contains(open_paths, canonical)) {
+        g_mutex_unlock(open_paths_lock);
         results->files_skipped++;
         return;
     }
     guint count = 0;
     gboolean skipped = FALSE;
     g_autoptr(GError) error = NULL;
-    if (replace_file_with_regex(path, regex, repl, &count, &skipped, &error)) {
+    gboolean replaced = replace_file_with_regex(path, regex, repl, &count,
+                                                  &skipped, &error);
+    g_mutex_unlock(open_paths_lock);
+    if (replaced) {
         results->files_modified++;
         results->occurrences += count;
     } else if (error != NULL) {
@@ -479,17 +513,25 @@ static void replace_file(const gchar *path, GRegex *regex, const gchar *repl,
 
 static void replace_directory(const gchar *dir, guint depth, GRegex *regex,
                               const gchar *repl, GHashTable *open_paths,
-                              ReplaceResults *results, GCancellable *cancel,
-                              guint *entries)
+                              GMutex *open_paths_lock, ReplaceResults *results,
+                              GCancellable *cancel, guint *entries)
 {
-    if (depth >= SEARCH_MAX_DEPTH || g_cancellable_is_cancelled(cancel)) return;
+    if (g_cancellable_is_cancelled(cancel)) return;
+    if (depth >= SEARCH_MAX_DEPTH) {
+        results->scan_limit_reached = TRUE;
+        return;
+    }
     g_autoptr(GDir) directory = g_dir_open(dir, 0, NULL);
     if (directory == NULL) return;
     g_autoptr(GPtrArray) names = g_ptr_array_new_with_free_func(g_free);
     const gchar *name;
     while ((name = g_dir_read_name(directory)) != NULL) {
         if (g_cancellable_is_cancelled(cancel)) return;
-        if (++*entries > SEARCH_MAX_ENTRIES) return;
+        if (*entries >= SEARCH_MAX_ENTRIES) {
+            results->scan_limit_reached = TRUE;
+            break;
+        }
+        (*entries)++;
         if (name[0] == '.' || g_str_equal(name, "node_modules")) continue;
         g_ptr_array_add(names, g_strdup(name));
     }
@@ -498,10 +540,11 @@ static void replace_directory(const gchar *dir, guint depth, GRegex *regex,
         g_autofree gchar *path = g_build_filename(dir, g_ptr_array_index(names, i), NULL);
         if (g_file_test(path, G_FILE_TEST_IS_SYMLINK)) continue;
         if (g_file_test(path, G_FILE_TEST_IS_DIR))
-            replace_directory(path, depth + 1, regex, repl, open_paths, results,
-                              cancel, entries);
+            replace_directory(path, depth + 1, regex, repl, open_paths,
+                              open_paths_lock, results, cancel, entries);
         else if (g_file_test(path, G_FILE_TEST_IS_REGULAR))
-            replace_file(path, regex, repl, open_paths, results, cancel);
+            replace_file(path, regex, repl, open_paths, open_paths_lock,
+                         results, cancel);
     }
 }
 
@@ -525,8 +568,8 @@ static void replace_worker(GTask *task, gpointer source, gpointer task_data,
     g_autofree gchar *repl = request->regex ? g_strdup(request->replacement)
                                             : escape_literal_replacement(request->replacement);
     guint entries = 0;
-    replace_directory(request->root, 0, regex, repl, request->open_paths, results,
-                      cancel, &entries);
+    replace_directory(request->root, 0, regex, repl, request->open_paths,
+                      request->open_paths_lock, results, cancel, &entries);
     g_task_return_pointer(task, results, replace_results_free);
 }
 
@@ -705,6 +748,12 @@ static void replace_finished(GObject *source, GAsyncResult *result, gpointer dat
             results->occurrences, results->files_modified,
             results->files_skipped > 0 ? "; open files skipped" : "");
     }
+    if (results->scan_limit_reached) {
+        g_autofree gchar *limited = g_strdup_printf(
+            "%s; workspace scan limit reached", summary);
+        g_free(g_steal_pointer(&summary));
+        summary = g_steal_pointer(&limited);
+    }
     if (results->errors->len > 0) {
         g_autofree gchar *with_errors = g_strdup_printf(
             "%s (%u file(s) failed)", summary, results->errors->len);
@@ -743,6 +792,7 @@ static void start_replace(GtkWidget *panel)
     request->match_case = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(state->case_button));
     request->regex = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(state->regex_button));
     request->open_paths = g_hash_table_ref(state->open_paths);
+    request->open_paths_lock = &state->open_paths_lock;
     request->serial = ++state->replace_serial;
     state->replace_cancel = g_cancellable_new();
     state->replacing = TRUE;
@@ -818,6 +868,7 @@ static void state_free(gpointer data)
     g_free(state->root);
     g_ptr_array_unref(state->snapshots);
     if (state->open_paths != NULL) g_hash_table_unref(state->open_paths);
+    g_mutex_clear(&state->open_paths_lock);
     g_clear_object(&state->cancel);
     g_clear_object(&state->replace_cancel);
     g_clear_object(&state->store);
@@ -838,6 +889,7 @@ GtkWidget *devedit_project_search_new(DevEditProjectSearchOpen callback,
     state->user_data = user_data;
     state->snapshots = g_ptr_array_new_with_free_func(snapshot_free);
     state->open_paths = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+    g_mutex_init(&state->open_paths_lock);
     g_object_set_data_full(G_OBJECT(panel), state_key, state, state_free);
     g_signal_connect(panel, "destroy", G_CALLBACK(panel_destroyed), state);
 
@@ -946,11 +998,13 @@ void devedit_project_search_set_open_paths(GtkWidget *panel,
     g_return_if_fail(GTK_IS_WIDGET(panel));
     ProjectSearch *state = get_state(panel);
     g_return_if_fail(state != NULL);
+    g_mutex_lock(&state->open_paths_lock);
     g_hash_table_remove_all(state->open_paths);
     for (gsize i = 0; i < count; i++) {
         if (paths[i] == NULL || *paths[i] == 0) continue;
-        g_hash_table_add(state->open_paths, g_canonicalize_filename(paths[i], NULL));
+        g_hash_table_add(state->open_paths, canonical_existing_path(paths[i]));
     }
+    g_mutex_unlock(&state->open_paths_lock);
 }
 
 void devedit_project_search_focus(GtkWidget *panel)

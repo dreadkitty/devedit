@@ -454,6 +454,15 @@ static void test_replace_file(void)
     CHECK(g_file_get_contents(f2, &contents, NULL, &error), "read b.txt again");
     CHECK(g_strcmp0(contents, "hi hi\n") == 0, "caseless file content replaced");
 
+    g_autofree gchar *fifo = g_build_filename(dir, "pipe", NULL);
+    CHECK(mkfifo(fifo, 0600) == 0, "create FIFO fixture");
+    CHECK(!devedit_project_replace_file(fifo, "hello", "hi", TRUE, FALSE,
+                                        &count, &skipped, &error),
+          "FIFO is never rewritten as a regular file");
+    CHECK(skipped, "FIFO target is reported as skipped");
+    g_clear_error(&error);
+    g_unlink(fifo);
+
     g_unlink(f1);
     g_unlink(f2);
     g_rmdir(dir);
