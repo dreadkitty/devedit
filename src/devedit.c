@@ -1571,6 +1571,7 @@ typedef struct {
     gboolean insert_spaces;
     guint tab_width;
     gboolean whitespace;
+    gboolean indent_guides;
     gboolean wrap;
     gboolean bracket_match;
     gboolean auto_indent;
@@ -1583,7 +1584,7 @@ typedef struct {
 } Prefs;
 
 static Prefs prefs = {
-    TRUE, 0, TRUE, TRUE, TRUE, 80u, TRUE, 4u, FALSE, TRUE, TRUE, TRUE, 0,
+    TRUE, 0, TRUE, TRUE, TRUE, 80u, TRUE, 4u, FALSE, TRUE, TRUE, TRUE, TRUE, 0,
     1100, 750, FALSE, FALSE, FALSE, FALSE
 };
 static gchar *workspace_root;
@@ -1639,6 +1640,7 @@ static void prefs_load(void)
         prefs.insert_spaces   = kf_bool(kf, "insert-spaces", TRUE);
         prefs.tab_width       = kf_uint(kf, "tab-width", 4u, 1u, 16u);
         prefs.whitespace      = kf_bool(kf, "whitespace", FALSE);
+        prefs.indent_guides   = kf_bool(kf, "indent-guides", TRUE);
         prefs.wrap            = kf_bool(kf, "wrap", TRUE);
         prefs.bracket_match   = kf_bool(kf, "bracket-match", TRUE);
         prefs.auto_indent     = kf_bool(kf, "auto-indent", TRUE);
@@ -1695,6 +1697,7 @@ static void prefs_save(void)
     g_key_file_set_boolean(kf, "view", "insert-spaces", prefs.insert_spaces);
     g_key_file_set_uint64(kf, "view", "tab-width", prefs.tab_width);
     g_key_file_set_boolean(kf, "view", "whitespace", prefs.whitespace);
+    g_key_file_set_boolean(kf, "view", "indent-guides", prefs.indent_guides);
     g_key_file_set_boolean(kf, "view", "wrap", prefs.wrap);
     g_key_file_set_boolean(kf, "view", "bracket-match", prefs.bracket_match);
     g_key_file_set_boolean(kf, "view", "auto-indent", prefs.auto_indent);
@@ -1812,7 +1815,7 @@ typedef struct {
     GtkWidget *pos_label, *enc_label, *nl_label, *ins_label, *lang_label, *indent_label;
     GtkWidget *warn_bar, *warn_label;
     GtkWidget *save_item, *save_as_item, *save_btn;
-    GtkWidget *wrap_item, *white_item, *ln_item, *hl_item, *marg_item;
+    GtkWidget *wrap_item, *white_item, *guides_item, *ln_item, *hl_item, *marg_item;
     GtkWidget *lang_combo;   /* intentionally left NULL; language is status-bar only */
     GtkWidget *search_bar, *search_entry, *replace_row, *replace_entry;
     GtkWidget *s_case, *s_word, *s_regex, *s_wrap, *count_label, *search_msg;
@@ -1916,6 +1919,81 @@ static gboolean on_pair_key(GtkWidget *view, GdkEventKey *event, gpointer data)
     GtkSourceBuffer *buffer = GTK_SOURCE_BUFFER(gtk_text_view_get_buffer(GTK_TEXT_VIEW(view)));
     if (gtk_source_buffer_get_language(buffer) == NULL) return FALSE;
     return dev_edit_handle_pair_key(GTK_TEXT_VIEW(view), event);
+}
+
+static gboolean on_draw_indent_guides(GtkWidget *widget, cairo_t *cr,
+                                           gpointer data)
+{
+    Doc *d = data;
+    if (d == NULL || d->detached || d->huge || !prefs.indent_guides ||
+        d->indent_width == 0)
+        return FALSE;
+
+    GtkTextView *view = GTK_TEXT_VIEW(widget);
+    GdkRectangle visible;
+    gtk_text_view_get_visible_rect(view, &visible);
+    GtkTextIter line;
+    gint line_top = 0;
+    gtk_text_view_get_line_at_y(view, &line, visible.y, &line_top);
+    const gint visible_bottom = visible.y + visible.height;
+
+    GdkRGBA guide;
+    if (!gdk_rgba_parse(&guide, cur_theme()->border))
+        return FALSE;
+
+    const guint tab_width = MAX(1u, d->indent_width);
+    cairo_save(cr);
+    cairo_set_source_rgba(cr, guide.red, guide.green, guide.blue, 0.55);
+    cairo_set_line_width(cr, 1.0);
+
+    do {
+        gint line_y = 0, line_height = 0;
+        gtk_text_view_get_line_yrange(view, &line, &line_y, &line_height);
+        if (line_y > visible_bottom) break;
+
+        GtkTextIter scan = line;
+        guint columns = 0;
+        while (!gtk_text_iter_ends_line(&scan)) {
+            gunichar ch = gtk_text_iter_get_char(&scan);
+            if (ch == ' ')
+                columns++;
+            else if (ch == '\t')
+                columns += tab_width - (columns % tab_width);
+            else
+                break;
+            if (!gtk_text_iter_forward_char(&scan)) break;
+        }
+
+        for (guint level = tab_width; level <= columns && level <= 256u;
+             level += tab_width) {
+            GtkTextIter guide_iter = line;
+            guint column = 0;
+            while (column < level && !gtk_text_iter_ends_line(&guide_iter)) {
+                gunichar ch = gtk_text_iter_get_char(&guide_iter);
+                if (ch == ' ')
+                    column++;
+                else if (ch == '\t')
+                    column += tab_width - (column % tab_width);
+                else
+                    break;
+                if (!gtk_text_iter_forward_char(&guide_iter)) break;
+            }
+
+            GdkRectangle location;
+            gtk_text_view_get_iter_location(view, &guide_iter, &location);
+            gint x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+            gtk_text_view_buffer_to_window_coords(view, GTK_TEXT_WINDOW_WIDGET,
+                location.x, line_y, &x1, &y1);
+            gtk_text_view_buffer_to_window_coords(view, GTK_TEXT_WINDOW_WIDGET,
+                location.x, line_y + line_height, &x2, &y2);
+            cairo_move_to(cr, (gdouble)x1 + 0.5, (gdouble)y1);
+            cairo_line_to(cr, (gdouble)x2 + 0.5, (gdouble)y2);
+        }
+    } while (gtk_text_iter_forward_line(&line));
+
+    cairo_stroke(cr);
+    cairo_restore(cr);
+    return FALSE;
 }
 
 static void doc_unref(Doc *d)
@@ -2029,6 +2107,7 @@ static void apply_view_prefs(Doc *d)
     gtk_source_space_drawer_set_enable_matrix(sd, prefs.whitespace);
     gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(d->view),
         (prefs.wrap && !d->huge) ? GTK_WRAP_WORD_CHAR : GTK_WRAP_NONE);
+    gtk_widget_queue_draw(d->view);
     GtkSourceLanguage *lang = gtk_source_buffer_get_language(d->buffer);
     gtk_source_buffer_set_highlight_syntax(d->buffer, lang != NULL && !d->huge);
     if (d->huge) {
@@ -2444,6 +2523,7 @@ static Doc *doc_new(const char *path, const char *label)
     g_signal_connect(d->buffer, "mark-set", G_CALLBACK(on_mark_set), d);
     g_signal_connect(d->view, "notify::overwrite", G_CALLBACK(on_overwrite), d);
     g_signal_connect(d->view, "key-press-event", G_CALLBACK(on_pair_key), NULL);
+    g_signal_connect_after(d->view, "draw", G_CALLBACK(on_draw_indent_guides), d);
     return d;
 }
 
@@ -2653,6 +2733,8 @@ static void refresh_ui(void)
         gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(app.wrap_item), prefs.wrap);
     if (app.white_item != NULL)
         gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(app.white_item), prefs.whitespace);
+    if (app.guides_item != NULL)
+        gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(app.guides_item), prefs.indent_guides);
     if (app.ln_item != NULL)
         gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(app.ln_item), prefs.line_numbers);
     if (app.hl_item != NULL)
@@ -3554,6 +3636,14 @@ static void on_toggle_white(GtkCheckMenuItem *item, gpointer data)
     apply_prefs_to_all();
 }
 
+static void on_toggle_indent_guides(GtkCheckMenuItem *item, gpointer data)
+{
+    (void)data;
+    if (app.ui_updating) return;
+    prefs.indent_guides = gtk_check_menu_item_get_active(item);
+    apply_prefs_to_all();
+}
+
 static void on_toggle_line_numbers(GtkCheckMenuItem *item, gpointer data)
 {
     (void)data;
@@ -3703,10 +3793,12 @@ static void on_preferences(GtkWidget *w, gpointer data)
                                          prefs.wrap, 3);
     GtkWidget *c_ws = preferences_check(editor_grid, "Show whitespace characters",
                                          prefs.whitespace, 4);
+    GtkWidget *c_guides = preferences_check(editor_grid, "Show indentation guides",
+                                             prefs.indent_guides, 5);
     GtkWidget *c_br = preferences_check(editor_grid, "Highlight matching brackets",
-                                         prefs.bracket_match, 5);
+                                         prefs.bracket_match, 6);
     GtkWidget *s_mar = preferences_spin(editor_grid, "Right margin column",
-                                         prefs.margin_pos, 1.0, 1000.0, 6);
+                                         prefs.margin_pos, 1.0, 1000.0, 7);
 
     GtkWidget *indent_grid = preferences_grid(
         preferences_page(notebook, "Indentation"));
@@ -3735,6 +3827,7 @@ static void on_preferences(GtkWidget *w, gpointer data)
         prefs.right_margin   = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_marg));
         prefs.wrap           = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_wr));
         prefs.whitespace     = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_ws));
+        prefs.indent_guides  = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_guides));
         prefs.bracket_match  = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_br));
         prefs.insert_spaces  = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_sp));
         prefs.auto_indent    = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_ai));
@@ -6177,6 +6270,8 @@ static void build_ui(void)
                                    G_CALLBACK(on_toggle_wrap), prefs.wrap);
     app.white_item = add_check_item(view_menu, "Show _Whitespace",
                                     G_CALLBACK(on_toggle_white), prefs.whitespace);
+    app.guides_item = add_check_item(view_menu, "Show _Indentation Guides",
+                                     G_CALLBACK(on_toggle_indent_guides), prefs.indent_guides);
     app.ln_item = add_check_item(view_menu, "Show Line _Numbers",
                                  G_CALLBACK(on_toggle_line_numbers), prefs.line_numbers);
     app.hl_item = add_check_item(view_menu, "Highlight Current _Line",
