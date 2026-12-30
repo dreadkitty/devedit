@@ -568,9 +568,20 @@ static void save_thread(GTask *task, gpointer source, gpointer task_data,
     }
     /* fchown() clears setuid/setgid bits on Linux even when the owner and
      * group do not change, so restore ownership before setting the mode. */
-    if (exists && fchown(sfd, st.st_uid, st.st_gid) != 0 && errno != EPERM) {
-        set_errno_error(&err, errno, "Cannot preserve owner of", req->path);
-        goto fail;
+    if (exists && fchown(sfd, st.st_uid, st.st_gid) != 0) {
+        gint saved_errno = errno;
+        struct stat temp_st = {0};
+        /* EPERM is harmless only when the temporary file already has the
+         * exact owner and group. Never silently change either attribute. */
+        if (saved_errno != EPERM || fstat(sfd, &temp_st) != 0 ||
+            temp_st.st_uid != st.st_uid || temp_st.st_gid != st.st_gid) {
+            if (saved_errno == EPERM)
+                g_set_error(&err, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED,
+                            "Cannot preserve owner/group of %s", req->path);
+            else
+                set_errno_error(&err, saved_errno, "Cannot preserve owner/group of", req->path);
+            goto fail;
+        }
     }
     if (fchmod(sfd, (mode_t)mode) != 0) {
         set_errno_error(&err, errno, "Cannot preserve permissions on", tmpl);
@@ -1143,13 +1154,17 @@ static gboolean t_word_count(const char *dir)
 
 static gboolean t_mode_special(const char *dir)
 {
-    const char *name = "setuid/setgid bits preserved"; gboolean ok = TRUE;
+    const char *name = "special bits and owner/group preserved"; gboolean ok = TRUE;
     g_autofree gchar *p = g_build_filename(dir, "special.txt", NULL);
     g_autoptr(GError) e = NULL;
+    struct stat before = {0}, after = {0};
     CHECK(fixture_write(p, "s\n", 2), "fixture");
     CHECK(g_chmod(p, 02755) == 0, "chmod setgid");
+    CHECK(g_stat(p, &before) == 0, "stat original owner/group");
     g_autofree SaveResult *sr = save_sync(mk_req(p, "t\n", ENC_UTF8, FALSE, NL_LF, FALSE, NULL, FALSE), &e);
     CHECK(sr != NULL && sr->mode == 02755u, "setgid mode");
+    CHECK(g_stat(p, &after) == 0 && after.st_uid == before.st_uid &&
+          after.st_gid == before.st_gid, "owner/group preserved");
     g_clear_error(&e);
     CHECK(g_chmod(p, 04755) == 0, "chmod setuid");
     sr = save_sync(mk_req(p, "u\n", ENC_UTF8, FALSE, NL_LF, FALSE, NULL, FALSE), &e);
