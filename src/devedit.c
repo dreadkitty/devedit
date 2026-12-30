@@ -1902,6 +1902,7 @@ static void recent_populate_menu(GtkWidget *menu);
 static void on_recent_activate(GtkMenuItem *item, gpointer data);
 static void on_recent_clear(GtkMenuItem *item, gpointer data);
 static void zoom_by(gint delta);
+static gboolean on_view_scroll(GtkWidget *view, GdkEventScroll *ev, gpointer data);
 static gboolean fuzzy_match(const char *haystack, const char *needle);
 static gboolean on_ins_clicked(GtkWidget *w, GdkEventButton *ev, gpointer data);
 static void build_ui(void);
@@ -2527,6 +2528,7 @@ static Doc *doc_new(const char *path, const char *label)
     g_signal_connect(d->buffer, "mark-set", G_CALLBACK(on_mark_set), d);
     g_signal_connect(d->view, "notify::overwrite", G_CALLBACK(on_overwrite), d);
     g_signal_connect(d->view, "key-press-event", G_CALLBACK(on_pair_key), NULL);
+    g_signal_connect(d->view, "scroll-event", G_CALLBACK(on_view_scroll), NULL);
     g_signal_connect_after(d->view, "draw", G_CALLBACK(on_draw_indent_guides), d);
     return d;
 }
@@ -3698,6 +3700,15 @@ static void zoom_by(gint delta)
     prefs.font_delta = CLAMP(prefs.font_delta + delta, -5, 24);
     rebuild_font_css();
     prefs_save();
+}
+
+static gboolean on_view_scroll(GtkWidget *view, GdkEventScroll *ev, gpointer data)
+{
+    (void)view; (void)data;
+    if ((ev->state & GDK_CONTROL_MASK) == 0) return FALSE;
+    if (ev->direction == GDK_SCROLL_UP) { zoom_by(1); return TRUE; }
+    if (ev->direction == GDK_SCROLL_DOWN) { zoom_by(-1); return TRUE; }
+    return FALSE;
 }
 
 static void on_zoom_in(GtkWidget *w, gpointer data)  { (void)w; (void)data; zoom_by(1); }
@@ -5188,6 +5199,7 @@ static void show_shortcuts(void)
         { "Ctrl+Tab / Ctrl+Shift+Tab", "Next / previous tab" },
         { "Ctrl+PageUp / Ctrl+PageDown", "Previous / next tab" },
         { "Ctrl++ / Ctrl+- / Ctrl+0", "Zoom in / out / reset" },
+        { "Ctrl+Scroll", "Zoom in / out" },
         { "F2", "Toggle bookmark" },
         { "F5", "Reload from disk" },
         { "F11", "Toggle fullscreen" },
