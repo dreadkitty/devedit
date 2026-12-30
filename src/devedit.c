@@ -356,6 +356,59 @@ static int rename_noreplace(const char *old_path, const char *new_path)
     return 0;
 }
 
+/* Revalidate the target just before installation. check_mtime is disabled
+ * only after an explicit overwrite decision (or Save As); in that case a
+ * different regular file may be replaced, but symlinks and special files
+ * remain forbidden. A target that was absent at the start is always
+ * protected by the no-replace install below. */
+static gboolean recheck_save_target(const SaveRequest *req, const struct stat *st,
+                                    gboolean exists, gboolean backup_linked,
+                                    GError **error)
+{
+    if (!exists)
+        return save_target_still_absent(req->path, error);
+
+    struct stat st2;
+    if (lstat(req->path, &st2) != 0) {
+        if (errno != ENOENT) {
+            set_errno_error(error, errno, "Cannot re-stat save target", req->path);
+            return FALSE;
+        }
+        if (req->check_mtime) {
+            g_set_error(error, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE,
+                        "File was removed by another program: %s", req->path);
+            return FALSE;
+        }
+        return TRUE;
+    }
+    if (S_ISLNK(st2.st_mode) || !S_ISREG(st2.st_mode)) {
+        g_set_error(error, DEVEDIT_ERROR, DEV_ERR_NOT_REGULAR,
+                    "Save target is no longer a regular file (symlink race?): %s",
+                    req->path);
+        return FALSE;
+    }
+    if (req->check_mtime && !same_file_identity(st, &st2)) {
+        g_set_error(error, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE,
+                    "File was replaced by another program: %s", req->path);
+        return FALSE;
+    }
+    if (req->check_mtime &&
+        (stat_sec(&st2) != req->mtime_sec ||
+         (guint64)st2.st_mtim.tv_nsec != req->mtime_nsec ||
+         (guint64)st2.st_size != req->fsize)) {
+        g_set_error(error, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE,
+                    "File was modified by another program: %s", req->path);
+        return FALSE;
+    }
+    if (!req->allow_hardlink &&
+        (guint64)st2.st_nlink > (backup_linked ? 2u : 1u)) {
+        g_set_error(error, DEVEDIT_ERROR, DEV_ERR_HARDLINK,
+                    "File gained hard links while saving: %s", req->path);
+        return FALSE;
+    }
+    return TRUE;
+}
+
 static void save_thread(GTask *task, gpointer source, gpointer task_data,
                         GCancellable *cancellable)
 {
@@ -502,53 +555,8 @@ static void save_thread(GTask *task, gpointer source, gpointer task_data,
         }
     }
 
-    /* Re-check the target right before the rename: fsync and the backup can
-     * take long enough for another program to change the file after the
-     * initial check above. */
-    if (exists) {
-        struct stat st2;
-        gboolean gone = FALSE;
-        if (lstat(req->path, &st2) != 0) {
-            if (errno != ENOENT) {
-                set_errno_error(&err, errno, "Cannot re-stat save target", req->path);
-                goto fail;
-            }
-            gone = TRUE;
-        }
-        if (gone) {
-            if (req->check_mtime) {
-                g_set_error(&err, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE,
-                            "File was removed by another program: %s", req->path);
-                goto fail;
-            }
-        } else {
-            if (S_ISLNK(st2.st_mode) || !S_ISREG(st2.st_mode)) {
-                g_set_error(&err, DEVEDIT_ERROR, DEV_ERR_NOT_REGULAR,
-                            "Save target is no longer a regular file (symlink race?): %s",
-                            req->path);
-                goto fail;
-            }
-            if (!same_file_identity(&st, &st2)) {
-                g_set_error(&err, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE,
-                            "File was replaced by another program: %s", req->path);
-                goto fail;
-            }
-            if (req->check_mtime &&
-                (stat_sec(&st2) != req->mtime_sec ||
-                 (guint64)st2.st_mtim.tv_nsec != req->mtime_nsec ||
-                 (guint64)st2.st_size != req->fsize)) {
-                g_set_error(&err, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE,
-                            "File was modified by another program: %s", req->path);
-                goto fail;
-            }
-            if (!req->allow_hardlink &&
-                (guint64)st2.st_nlink > (backup_linked ? 2u : 1u)) {
-                g_set_error(&err, DEVEDIT_ERROR, DEV_ERR_HARDLINK,
-                            "File gained hard links while saving: %s", req->path);
-                goto fail;
-            }
-        }
-    }
+    /* Re-check after fsync and backup creation, immediately before install. */
+    if (!recheck_save_target(req, &st, exists, backup_linked, &err)) goto fail;
     if (g_cancellable_set_error_if_cancelled(cancellable, &err)) goto fail;
     if (exists) {
         if (g_rename(tmpl, req->path) != 0) {
@@ -1162,6 +1170,56 @@ static gboolean t_new_save_target_no_replace(const char *dir)
     return ok;
 }
 
+static gboolean t_overwrite_consent(const char *dir)
+{
+    const char *name = "overwrite consent permits regular-file replacement only";
+    gboolean ok = TRUE;
+    g_autofree gchar *path = g_build_filename(dir, "consent-target.txt", NULL);
+    g_autofree gchar *replacement = g_build_filename(dir, "consent-replacement.txt", NULL);
+    g_autofree gchar *link_target = g_build_filename(dir, "consent-link-target.txt", NULL);
+    g_autoptr(GError) error = NULL;
+    struct stat original = {0};
+    CHECK(fixture_write(path, "same\n", 5), "write original target");
+    CHECK(g_stat(path, &original) == 0, "stat original target");
+    CHECK(fixture_write(replacement, "same\n", 5), "write replacement target");
+    CHECK(g_rename(replacement, path) == 0, "replace target inode");
+    SaveRequest *req = mk_req(path, "new\n", ENC_UTF8, FALSE, NL_LF, TRUE, NULL, FALSE);
+    req->mtime_sec = stat_sec(&original);
+    req->mtime_nsec = (guint64)original.st_mtim.tv_nsec;
+    req->fsize = (guint64)original.st_size;
+    CHECK(!recheck_save_target(req, &original, TRUE, FALSE, &error) &&
+          g_error_matches(error, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE),
+          "replacement without consent is rejected");
+    g_clear_error(&error);
+    req->check_mtime = FALSE;
+    CHECK(recheck_save_target(req, &original, TRUE, FALSE, &error),
+          "replacement with overwrite consent is allowed");
+    g_clear_error(&error);
+    save_request_free(req);
+
+    /* A path that was absent at save start remains no-replace protected.
+     * The user's overwrite retry will start a fresh attempt with exists=TRUE. */
+    req = mk_req(path, "new\n", ENC_UTF8, FALSE, NL_LF, FALSE, NULL, FALSE);
+    CHECK(!recheck_save_target(req, &original, FALSE, FALSE, &error) &&
+          g_error_matches(error, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE),
+          "new target appearance remains protected during the same attempt");
+    g_clear_error(&error);
+    save_request_free(req);
+
+    CHECK(fixture_write(link_target, "target\n", 7), "write symlink target");
+    CHECK(g_unlink(path) == 0, "remove regular target");
+    CHECK(symlink(link_target, path) == 0, "install symlink target");
+    req = mk_req(path, "new\n", ENC_UTF8, FALSE, NL_LF, FALSE, NULL, FALSE);
+    CHECK(!recheck_save_target(req, &original, TRUE, FALSE, &error) &&
+          g_error_matches(error, DEVEDIT_ERROR, DEV_ERR_NOT_REGULAR),
+          "overwrite consent never permits symlink replacement");
+    g_clear_error(&error);
+    save_request_free(req);
+    g_unlink(path);
+    g_unlink(link_target);
+    return ok;
+}
+
 static int run_selftests(void)
 {
     g_autoptr(GError) e = NULL;
@@ -1175,7 +1233,8 @@ static int run_selftests(void)
         t_mode0600, t_rodir, t_badutf8, t_nul, t_empty, t_oversize,
         t_fifo, t_external, t_mixed, t_newfile, t_backup, t_paste_eol,
         t_bom16be, t_mtime_ok, t_transform, t_word_count, t_mode_special,
-        t_save_target_identity, t_new_save_target_no_replace
+        t_save_target_identity, t_new_save_target_no_replace,
+        t_overwrite_consent
     };
     int passed = 0, failed = 0;
     for (gsize i = 0; i < G_N_ELEMENTS(tests); i++) {
