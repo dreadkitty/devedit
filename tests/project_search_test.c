@@ -197,6 +197,52 @@ static void test_search(void)
     g_free(dir);
 }
 
+static void test_search_snapshot_symlink_parent(void)
+{
+    g_autoptr(GError) error = NULL;
+    gchar *base = g_dir_make_tmp("devedit-ps-alias-XXXXXX", &error);
+    CHECK(base != NULL, "create symlink-parent temp dir");
+    if (base == NULL) return;
+    g_autofree gchar *real_parent = g_build_filename(base, "real", NULL);
+    g_autofree gchar *workspace = g_build_filename(real_parent, "workspace", NULL);
+    g_autofree gchar *alias_parent = g_build_filename(base, "alias", NULL);
+    g_autofree gchar *alias_root = g_build_filename(alias_parent, "workspace", NULL);
+    g_autofree gchar *file = g_build_filename(workspace, "doc.txt", NULL);
+    CHECK(g_mkdir_with_parents(workspace, 0700) == 0, "create real workspace");
+    CHECK(symlink(real_parent, alias_parent) == 0, "create symlinked parent");
+    CHECK(g_file_set_contents(file, "diskneedle\n", -1, &error),
+          "write on-disk workspace file");
+
+    GtkWidget *panel = devedit_project_search_new(NULL, NULL);
+    g_object_ref_sink(panel);
+    devedit_project_search_set_root(panel, alias_root);
+    const DevEditProjectSearchSnapshot snapshots[] = {
+        { file, "unsavedneedle\n" }
+    };
+    devedit_project_search_set_snapshots(panel, snapshots, G_N_ELEMENTS(snapshots));
+    GtkWidget *entry = find_by_type(panel, GTK_TYPE_ENTRY);
+    CHECK(entry != NULL, "find symlink-parent search entry");
+    gtk_entry_set_text(GTK_ENTRY(entry), "unsavedneedle");
+    CHECK(wait_for_results(panel), "search finds unsaved snapshot through symlinked parent");
+    GtkWidget *status = find_status(panel);
+    CHECK(status != NULL && strstr(gtk_label_get_text(GTK_LABEL(status)), "1 lines in 1 files") != NULL,
+          "realpath-normalized snapshot matches the real workspace root");
+    gtk_entry_set_text(GTK_ENTRY(entry), "diskneedle");
+    CHECK(wait_for_results(panel), "disk content search completed");
+    status = find_status(panel);
+    CHECK(status != NULL && strstr(gtk_label_get_text(GTK_LABEL(status)), "No matches") != NULL,
+          "unsaved snapshot replaces disk content for the open document");
+    gtk_widget_destroy(panel);
+    g_object_unref(panel);
+
+    g_unlink(file);
+    g_rmdir(workspace);
+    g_unlink(alias_parent);
+    g_rmdir(real_parent);
+    g_rmdir(base);
+    g_free(base);
+}
+
 static void test_search_scan_limit(void)
 {
     g_autoptr(GError) error = NULL;
@@ -478,6 +524,7 @@ int main(int argc, char **argv)
     if (!gtk_init_check(&argc, &argv)) return 77;
     test_search();
     test_search_edges();
+    test_search_snapshot_symlink_parent();
     test_replace_text();
     test_replace_file();
     test_search_scan_limit();
