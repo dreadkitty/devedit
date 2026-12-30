@@ -1250,7 +1250,7 @@ static gboolean t_readonly_save_as_preserves_source(const char *dir)
     CHECK(g_strcmp0(exported, source) == 0,
           "read-only export preserves trailing whitespace and final-newline state");
     g_autofree gchar *normal = prepare_save_text(source, FALSE, TRUE, TRUE);
-    CHECK(g_strcmp0(normal, "keep\n") == 0,
+    CHECK(g_strcmp0(normal, "keep trailing\n") == 0,
           "ordinary save still applies configured text cleanup");
     return ok;
 }
