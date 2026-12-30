@@ -1339,6 +1339,110 @@ static gboolean t_readonly_save_requires_new_target(const char *dir)
     return ok;
 }
 
+static gboolean t_mid_save_delete_race(const char *dir)
+{
+    const char *name = "mid-save deletion race (preload)";
+    gboolean ok = TRUE;
+    if (g_getenv("DEVEDIT_RACE_TEST") == NULL) {
+        g_print("  [skip] %s: exercised by the save-race meson test\n", name);
+        return TRUE;
+    }
+    g_autofree gchar *p = g_build_filename(dir, "del-race.txt", NULL);
+    g_autoptr(GError) e = NULL;
+    CHECK(fixture_write(p, "same\n", 5), "fixture");
+    struct stat st = {0};
+    CHECK(g_stat(p, &st) == 0, "stat target");
+
+    /* Without consent: a target removed mid-save is an external change. */
+    setenv("DEVEDIT_RACE_MODE", "delete", 1);
+    setenv("DEVEDIT_RACE_DST", p, 1);
+    SaveRequest *req = mk_req(p, "new\n", ENC_UTF8, FALSE, NL_LF, TRUE, NULL, FALSE);
+    req->mtime_sec = stat_sec(&st);
+    req->mtime_nsec = (guint64)st.st_mtim.tv_nsec;
+    req->fsize = (guint64)st.st_size;
+    g_autofree SaveResult *sr = save_sync(req, &e);
+    unsetenv("DEVEDIT_RACE_MODE");
+    unsetenv("DEVEDIT_RACE_DST");
+    CHECK(!g_file_test(p, G_FILE_TEST_EXISTS), "interposer removed the target");
+    CHECK(sr == NULL && g_error_matches(e, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE),
+          "mid-save deletion is rejected without consent");
+    g_clear_error(&e);
+
+    /* With consent: recreate the target, remove it mid-save again; the
+     * _Overwrite retry must recreate the file from the buffer. */
+    CHECK(fixture_write(p, "same\n", 5), "re-fixture");
+    setenv("DEVEDIT_RACE_MODE", "delete", 1);
+    setenv("DEVEDIT_RACE_DST", p, 1);
+    g_clear_pointer(&sr, g_free);
+    sr = save_sync(mk_req(p, "new\n", ENC_UTF8, FALSE, NL_LF, FALSE, NULL, FALSE), &e);
+    unsetenv("DEVEDIT_RACE_MODE");
+    unsetenv("DEVEDIT_RACE_DST");
+    CHECK(sr != NULL, "overwrite retry recreates a deleted target");
+    g_clear_error(&e);
+    g_autofree gchar *content = NULL;
+    gsize len = 0;
+    CHECK(g_file_get_contents(p, &content, &len, NULL) && len == 4 &&
+          memcmp(content, "new\n", 4) == 0, "retry wrote the buffer");
+    g_unlink(p);
+    return ok;
+}
+
+static gboolean t_mid_save_symlink_race(const char *dir)
+{
+    const char *name = "mid-save symlink swap race (preload)";
+    gboolean ok = TRUE;
+    if (g_getenv("DEVEDIT_RACE_TEST") == NULL) {
+        g_print("  [skip] %s: exercised by the save-race meson test\n", name);
+        return TRUE;
+    }
+    g_autofree gchar *p = g_build_filename(dir, "sym-race.txt", NULL);
+    g_autofree gchar *lt = g_build_filename(dir, "sym-race-target.txt", NULL);
+    g_autoptr(GError) e = NULL;
+    CHECK(fixture_write(lt, "secret\n", 7), "link target fixture");
+
+    /* A symlink swapped in mid-save must be refused even without consent. */
+    CHECK(fixture_write(p, "same\n", 5), "fixture");
+    struct stat st = {0};
+    CHECK(g_stat(p, &st) == 0, "stat target");
+    setenv("DEVEDIT_RACE_MODE", "symlink", 1);
+    setenv("DEVEDIT_RACE_SRC", lt, 1);
+    setenv("DEVEDIT_RACE_DST", p, 1);
+    SaveRequest *req = mk_req(p, "new\n", ENC_UTF8, FALSE, NL_LF, TRUE, NULL, FALSE);
+    req->mtime_sec = stat_sec(&st);
+    req->mtime_nsec = (guint64)st.st_mtim.tv_nsec;
+    req->fsize = (guint64)st.st_size;
+    g_autofree SaveResult *sr = save_sync(req, &e);
+    unsetenv("DEVEDIT_RACE_MODE");
+    unsetenv("DEVEDIT_RACE_SRC");
+    unsetenv("DEVEDIT_RACE_DST");
+    CHECK(g_file_test(p, G_FILE_TEST_IS_SYMLINK), "interposer swapped in a symlink");
+    CHECK(sr == NULL && g_error_matches(e, DEVEDIT_ERROR, DEV_ERR_NOT_REGULAR),
+          "mid-save symlink swap is refused");
+    g_clear_error(&e);
+    g_unlink(p);
+
+    /* Consent must NOT allow following the swapped-in symlink. */
+    CHECK(fixture_write(p, "same\n", 5), "re-fixture");
+    setenv("DEVEDIT_RACE_MODE", "symlink", 1);
+    setenv("DEVEDIT_RACE_SRC", lt, 1);
+    setenv("DEVEDIT_RACE_DST", p, 1);
+    g_clear_pointer(&sr, g_free);
+    sr = save_sync(mk_req(p, "new\n", ENC_UTF8, FALSE, NL_LF, FALSE, NULL, FALSE), &e);
+    unsetenv("DEVEDIT_RACE_MODE");
+    unsetenv("DEVEDIT_RACE_SRC");
+    unsetenv("DEVEDIT_RACE_DST");
+    CHECK(sr == NULL && g_error_matches(e, DEVEDIT_ERROR, DEV_ERR_NOT_REGULAR),
+          "consent does not allow a symlink target");
+    g_clear_error(&e);
+    g_autofree gchar *content = NULL;
+    gsize len = 0;
+    CHECK(g_file_get_contents(lt, &content, &len, NULL) && len == 7 &&
+          memcmp(content, "secret\n", 7) == 0, "link target was not written through");
+    g_unlink(p);
+    g_unlink(lt);
+    return ok;
+}
+
 static int run_selftests(void)
 {
     g_autoptr(GError) e = NULL;
@@ -1354,7 +1458,8 @@ static int run_selftests(void)
         t_bom16be, t_mtime_ok, t_transform, t_word_count, t_mode_special,
         t_save_target_identity, t_new_save_target_no_replace,
         t_overwrite_consent, t_readonly_save_as_preserves_source,
-        t_mid_save_race, t_readonly_save_requires_new_target
+        t_mid_save_race, t_readonly_save_requires_new_target,
+        t_mid_save_delete_race, t_mid_save_symlink_race
     };
     int passed = 0, failed = 0;
     for (gsize i = 0; i < G_N_ELEMENTS(tests); i++) {
