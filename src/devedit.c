@@ -2106,7 +2106,8 @@ static void open_file_flow(const char *raw, gint line)
     g_autoptr(GError) err = NULL;
     g_autofree gchar *real = resolve_path(raw, &err);
     if (real == NULL) {
-        show_error_dialog("Could not open file", err->message);
+        show_error_dialog("Could not open file",
+            err != NULL ? err->message : "Unknown error");
         return;
     }
     Doc *existing = find_doc_by_path(real);
@@ -2298,7 +2299,8 @@ static gchar *save_as_choose(Doc *d)
     g_autoptr(GError) err = NULL;
     gchar *real = resolve_path(raw, &err);
     if (real == NULL) {
-        show_error_dialog("Could not resolve save target", err->message);
+        show_error_dialog("Could not resolve save target",
+            err != NULL ? err->message : "Unknown error");
         return NULL;
     }
     Doc *other = find_doc_by_path(real);
