@@ -202,6 +202,8 @@ static void on_hidden(GtkToggleButton *button, gpointer data)
 {
     WorkspaceExplorer *explorer = data;
     explorer->show_hidden = gtk_toggle_button_get_active(button);
+    gtk_widget_set_tooltip_text(GTK_WIDGET(button),
+        explorer->show_hidden ? "Hide hidden files" : "Show hidden files");
     workspace_explorer_refresh(explorer);
 }
 
@@ -244,6 +246,8 @@ WorkspaceExplorer *workspace_explorer_new(WorkspaceOpenFileFunc open_file,
         gtk_image_new_from_icon_name("view-reveal-symbolic", GTK_ICON_SIZE_MENU));
     gtk_button_set_relief(GTK_BUTTON(explorer->hidden_button), GTK_RELIEF_NONE);
     gtk_widget_set_tooltip_text(explorer->hidden_button, "Show hidden files");
+    atk_object_set_name(gtk_widget_get_accessible(explorer->hidden_button),
+                        "Toggle hidden files");
     gtk_widget_set_focus_on_click(explorer->hidden_button, FALSE);
     gtk_box_pack_start(GTK_BOX(header), open, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(header), refresh, FALSE, FALSE, 0);
