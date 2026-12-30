@@ -3167,7 +3167,13 @@ static void cmd_complete(Doc *d)
     gtk_text_buffer_get_iter_at_mark(buffer, &cursor,
                                      gtk_text_buffer_get_insert(buffer));
     gchar *prefix = dev_completion_prefix_at(buffer, &cursor);
-    gchar **candidates = dev_completion_candidates(buffer, prefix);
+    GtkTextIter word_end = cursor;
+    while (!gtk_text_iter_is_end(&word_end) &&
+           dev_completion_is_word_char(gtk_text_iter_get_char(&word_end)))
+        gtk_text_iter_forward_char(&word_end);
+    g_autofree gchar *suffix = gtk_text_buffer_get_text(buffer, &cursor, &word_end, FALSE);
+    g_autofree gchar *current_word = g_strconcat(prefix, suffix, NULL);
+    gchar **candidates = dev_completion_candidates(buffer, prefix, current_word);
     g_free(prefix);
     if (candidates == NULL || candidates[0] == NULL) {
         g_strfreev(candidates);
