@@ -2292,13 +2292,14 @@ static gchar *theme_css(void)
         ".devedit-status { background-color: %s; border-top: 2px solid %s;"
         " padding: 4px 10px; }\n"
         ".devedit-status label { color: %s; font-size: 9pt; }\n"
+        ".devedit-status .devedit-status-sep { color: %s; }\n"
         ".devedit-status .pos { font-family: monospace; color: %s; }\n"
         ".devedit-search { background-color: %s; border-bottom: 1px solid %s;"
         " padding: 8px 10px; }\n"
         ".devedit-search entry { min-width: 220px; }\n"
         ".devedit-count { color: %s; font-size: 9pt; font-family: monospace; }\n"
         ".devedit-err { color: %s; font-size: 9pt; }\n",
-        t->overlay, t->accent, t->muted, t->text, t->surface, t->border,
+        t->overlay, t->accent, t->muted, t->border, t->text, t->surface, t->border,
         t->accent2, t->danger);
     g_string_append_printf(s,
         ".devedit-palette { background-color: %s; border: 1px solid %s;"
@@ -6064,6 +6065,14 @@ static void build_search_bar(GtkWidget *vbox)
 
 /* ------------------------- main window builder --------------------- */
 
+static void add_status_separator(GtkWidget *status)
+{
+    GtkWidget *sep = gtk_label_new("\u2502");
+    devedit_appearance_add_class(sep, "devedit-status-sep");
+    gtk_widget_set_sensitive(sep, FALSE);
+    gtk_box_pack_start(GTK_BOX(status), sep, FALSE, FALSE, 0);
+}
+
 static void add_header_menu(GtkWidget *header, const char *label,
                             GtkWidget *menu, const char *tooltip)
 {
@@ -6309,6 +6318,25 @@ static void build_ui(void)
     add_header_menu(header, "_Help", help_menu, "Help menu");
 
     /* Header actions */
+    GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    gtk_box_pack_end(GTK_BOX(header), actions, FALSE, FALSE, 0);
+    GtkWidget *new_btn = gtk_button_new_from_icon_name("document-new-symbolic",
+                                                        GTK_ICON_SIZE_MENU);
+    gtk_widget_set_tooltip_text(new_btn, "New document (Ctrl+N)");
+    atk_object_set_name(gtk_widget_get_accessible(new_btn), "New");
+    g_signal_connect(new_btn, "clicked", G_CALLBACK(on_new), NULL);
+    gtk_box_pack_start(GTK_BOX(actions), new_btn, FALSE, FALSE, 0);
+    GtkWidget *open_btn = gtk_button_new_from_icon_name("document-open-symbolic",
+                                                         GTK_ICON_SIZE_MENU);
+    gtk_widget_set_tooltip_text(open_btn, "Open file… (Ctrl+O)");
+    atk_object_set_name(gtk_widget_get_accessible(open_btn), "Open");
+    g_signal_connect(open_btn, "clicked", G_CALLBACK(on_open), NULL);
+    gtk_box_pack_start(GTK_BOX(actions), open_btn, FALSE, FALSE, 0);
+    app.save_btn = gtk_button_new_from_icon_name("document-save-symbolic", GTK_ICON_SIZE_MENU);
+    gtk_widget_set_tooltip_text(app.save_btn, "Save (Ctrl+S)");
+    atk_object_set_name(gtk_widget_get_accessible(app.save_btn), "Save");
+    g_signal_connect(app.save_btn, "clicked", G_CALLBACK(on_save), NULL);
+    gtk_box_pack_start(GTK_BOX(actions), app.save_btn, FALSE, FALSE, 0);
     GtkWidget *command_button = gtk_button_new_with_label("Command Palette");
     gtk_button_set_image(GTK_BUTTON(command_button),
         gtk_image_new_from_icon_name("system-run-symbolic", GTK_ICON_SIZE_BUTTON));
@@ -6316,12 +6344,7 @@ static void build_ui(void)
     gtk_widget_set_tooltip_text(command_button, "Command palette (Ctrl+Shift+P)");
     atk_object_set_name(gtk_widget_get_accessible(command_button), "Command Palette");
     g_signal_connect(command_button, "clicked", G_CALLBACK(cb_palette), NULL);
-    gtk_box_pack_end(GTK_BOX(header), command_button, FALSE, FALSE, 0);
-    app.save_btn = gtk_button_new_from_icon_name("document-save-symbolic", GTK_ICON_SIZE_MENU);
-    gtk_widget_set_tooltip_text(app.save_btn, "Save (Ctrl+S)");
-    atk_object_set_name(gtk_widget_get_accessible(app.save_btn), "Save");
-    g_signal_connect(app.save_btn, "clicked", G_CALLBACK(on_save), NULL);
-    gtk_box_pack_end(GTK_BOX(header), app.save_btn, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(actions), command_button, FALSE, FALSE, 0);
 
     build_search_bar(vbox);
 
@@ -6403,12 +6426,14 @@ static void build_ui(void)
     gtk_widget_set_tooltip_text(pos_ev, "Click to go to line");
     g_signal_connect(pos_ev, "button-press-event", G_CALLBACK(on_pos_clicked), NULL);
     gtk_box_pack_start(GTK_BOX(status), pos_ev, FALSE, FALSE, 0);
+    add_status_separator(status);
     gtk_box_pack_start(GTK_BOX(status), status_control(app.indent_label, STATUS_INDENT,
         "Indentation"), FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(status), status_control(app.enc_label, STATUS_ENCODING,
         "File encoding"), FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(status), status_control(app.nl_label, STATUS_NEWLINE,
         "Line endings"), FALSE, FALSE, 0);
+    add_status_separator(status);
     gtk_box_pack_start(GTK_BOX(status), ins_ev, FALSE, FALSE, 0);
     gtk_box_pack_end(GTK_BOX(status), status_control(app.lang_label, STATUS_LANGUAGE,
         "Syntax language"), FALSE, FALSE, 0);
