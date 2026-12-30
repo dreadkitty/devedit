@@ -1286,6 +1286,9 @@ static void cmd_palette_open(void);
 static void cmd_cycle_theme(void);
 static void cmd_qopen(void);
 static void cmd_delete_line(Doc *d);
+static void cmd_kill_line(Doc *d);
+static void cmd_join_lines(Doc *d);
+static void cmd_trim_trailing(Doc *d);
 static void cmd_open_line(Doc *d, gboolean above);
 static void cmd_search_word_at_cursor(void);
 static void on_theme_selected(GtkCheckMenuItem *item, gpointer data);
@@ -2544,6 +2547,15 @@ static void on_zoom_reset(GtkWidget *w, gpointer data)
     prefs_save();
 }
 
+static void on_fullscreen(GtkWidget *w, gpointer data)
+{
+    (void)w; (void)data;
+    if (gtk_window_is_maximized(GTK_WINDOW(app.window)))
+        gtk_window_unmaximize(GTK_WINDOW(app.window));
+    else
+        gtk_window_fullscreen(GTK_WINDOW(app.window));
+}
+
 static void on_preferences(GtkWidget *w, gpointer data)
 {
     (void)w; (void)data;
@@ -2965,6 +2977,21 @@ static void cmd_duplicate_line(Doc *d)
 static void cmd_delete_line(Doc *d)
 {
     if (!d->io_busy) dev_edit_delete_lines(GTK_TEXT_BUFFER(d->buffer));
+}
+
+static void cmd_kill_line(Doc *d)
+{
+    if (!d->io_busy) dev_edit_kill_line(GTK_TEXT_BUFFER(d->buffer));
+}
+
+static void cmd_join_lines(Doc *d)
+{
+    if (!d->io_busy) dev_edit_join_lines(GTK_TEXT_BUFFER(d->buffer));
+}
+
+static void cmd_trim_trailing(Doc *d)
+{
+    if (!d->io_busy) dev_edit_trim_trailing(GTK_TEXT_BUFFER(d->buffer));
 }
 
 static void cmd_open_line(Doc *d, gboolean above)
@@ -3563,6 +3590,8 @@ static void show_shortcuts(void)
         { "Ctrl+G", "Go to line" },
         { "Ctrl+D", "Duplicate line" },
         { "Ctrl+Shift+K", "Delete line" },
+        { "Ctrl+K", "Kill line to end" },
+        { "Ctrl+J", "Join lines" },
         { "Ctrl+Enter / Ctrl+Shift+Enter", "Insert line below / above" },
         { "Alt+Up / Alt+Down", "Move line" },
         { "Ctrl+/", "Toggle comment" },
@@ -3571,6 +3600,7 @@ static void show_shortcuts(void)
         { "Ctrl+Tab / Ctrl+Shift+Tab", "Next / previous tab" },
         { "Ctrl++ / Ctrl+- / Ctrl+0", "Zoom in / out / reset" },
         { "F5", "Reload from disk" },
+        { "F11", "Toggle fullscreen" },
         { "F1", "This help" },
     };
     GtkWidget *dlg = gtk_dialog_new_with_buttons("Keyboard Shortcuts",
@@ -3630,6 +3660,10 @@ static void p_goto(void)       { cmd_goto_line(); }
 static void p_qopen(void)      { cmd_qopen(); }
 static void p_dup(void)        { Doc *d = current_doc(); if (d) cmd_duplicate_line(d); }
 static void p_del_line(void)   { Doc *d = current_doc(); if (d) cmd_delete_line(d); }
+static void p_kill_line(void)  { Doc *d = current_doc(); if (d) cmd_kill_line(d); }
+static void p_join_lines(void) { Doc *d = current_doc(); if (d) cmd_join_lines(d); }
+static void p_trim_trailing(void){ Doc *d = current_doc(); if (d) cmd_trim_trailing(d); }
+static void p_fullscreen(void) { on_fullscreen(NULL, NULL); }
 static void p_open_above(void) { Doc *d = current_doc(); if (d) cmd_open_line(d, TRUE); }
 static void p_open_below(void) { Doc *d = current_doc(); if (d) cmd_open_line(d, FALSE); }
 static void p_up(void)         { Doc *d = current_doc(); if (d) cmd_move_line(d, -1); }
@@ -3672,6 +3706,9 @@ static const PaletteCmd palette_cmds[] = {
     { "Paste",               "Edit",   "Ctrl+V",       p_paste },
     { "Duplicate Line",      "Edit",   "Ctrl+D",       p_dup },
     { "Delete Line",         "Edit",   "Ctrl+Shift+K", p_del_line },
+    { "Kill Line to End",    "Edit",   "Ctrl+K", p_kill_line },
+    { "Join Lines",          "Edit",   "Ctrl+J", p_join_lines },
+    { "Trim Trailing Whitespace", "Edit", "", p_trim_trailing },
     { "Insert Line Above",   "Edit",   "Ctrl+Shift+Enter", p_open_above },
     { "Insert Line Below",   "Edit",   "Ctrl+Enter",   p_open_below },
     { "Move Line Up",        "Edit",   "Alt+Up",       p_up },
@@ -3691,6 +3728,7 @@ static const PaletteCmd palette_cmds[] = {
     { "Zoom In",             "View",   "Ctrl++",       p_zoom_in },
     { "Zoom Out",            "View",   "Ctrl+-",       p_zoom_out },
     { "Reset Zoom",          "View",   "Ctrl+0",       p_zoom_rst },
+    { "Toggle Fullscreen",   "View",   "F11",          p_fullscreen },
     { "Preferences",         "View",   "",             p_prefs },
     { "Keyboard Shortcuts",  "Help",   "F1",           p_shortcuts },
     { "About DevEdit",       "Help",   "",             p_about },
@@ -3944,6 +3982,9 @@ static void cb_qopen(GtkWidget *w, gpointer d)      { (void)w; (void)d; cmd_qope
 static void cb_hl_word(GtkWidget *w, gpointer d)    { (void)w; (void)d; cmd_search_word_at_cursor(); }
 static void cb_dup(GtkWidget *w, gpointer d)        { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_duplicate_line(doc); }
 static void cb_delete_line(GtkWidget *w, gpointer d){ (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_delete_line(doc); }
+static void cb_kill_line(GtkWidget *w, gpointer d)  { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_kill_line(doc); }
+static void cb_join_lines(GtkWidget *w, gpointer d) { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_join_lines(doc); }
+static void cb_trim_trailing(GtkWidget *w, gpointer d){ (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_trim_trailing(doc); }
 static void cb_open_above(GtkWidget *w, gpointer d) { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_open_line(doc, TRUE); }
 static void cb_open_below(GtkWidget *w, gpointer d) { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_open_line(doc, FALSE); }
 static void cb_move_up(GtkWidget *w, gpointer d)    { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_move_line(doc, -1); }
@@ -4409,6 +4450,12 @@ static void build_ui(void)
                   G_CALLBACK(cb_dup), NULL);
     add_menu_item(edit_menu, "Delete _Line", GDK_KEY_k,
                   GDK_CONTROL_MASK | GDK_SHIFT_MASK, G_CALLBACK(cb_delete_line), NULL);
+    add_menu_item(edit_menu, "Kill Line to _End", GDK_KEY_k, GDK_CONTROL_MASK,
+                  G_CALLBACK(cb_kill_line), NULL);
+    add_menu_item(edit_menu, "_Join Lines", GDK_KEY_j, GDK_CONTROL_MASK,
+                  G_CALLBACK(cb_join_lines), NULL);
+    add_menu_item(edit_menu, "_Trim Trailing Whitespace", 0, 0,
+                  G_CALLBACK(cb_trim_trailing), NULL);
     add_menu_item(edit_menu, "Insert Line _Above", GDK_KEY_Return,
                   GDK_CONTROL_MASK | GDK_SHIFT_MASK, G_CALLBACK(cb_open_above), NULL);
     add_menu_item(edit_menu, "Insert Line _Below", GDK_KEY_Return,
@@ -4487,6 +4534,8 @@ static void build_ui(void)
                   G_CALLBACK(on_zoom_out), NULL);
     add_menu_item(view_menu, "_Reset Zoom", GDK_KEY_0, GDK_CONTROL_MASK,
                   G_CALLBACK(on_zoom_reset), NULL);
+    add_menu_item(view_menu, "_Fullscreen", GDK_KEY_F11, 0,
+                  G_CALLBACK(on_fullscreen), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(view_menu), gtk_separator_menu_item_new());
     add_menu_item(view_menu, "_Preferences", 0, 0, G_CALLBACK(on_preferences), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(menubar), view_item);

@@ -198,3 +198,107 @@ gboolean dev_edit_handle_pair_key(GtkTextView *view, GdkEventKey *event)
     gtk_text_buffer_end_user_action(buffer);
     return TRUE;
 }
+
+gboolean dev_edit_kill_line(GtkTextBuffer *buffer)
+{
+    g_return_val_if_fail(GTK_IS_TEXT_BUFFER(buffer), FALSE);
+    GtkTextIter cursor, end;
+    gtk_text_buffer_get_iter_at_mark(buffer, &cursor,
+                                     gtk_text_buffer_get_insert(buffer));
+    end = cursor;
+    line_end(&end);
+    if (gtk_text_iter_equal(&cursor, &end)) {
+        if (gtk_text_iter_is_end(&cursor)) return FALSE;
+        end = cursor;
+        gtk_text_iter_forward_char(&end);
+    }
+    gtk_text_buffer_begin_user_action(buffer);
+    gtk_text_buffer_delete(buffer, &cursor, &end);
+    gtk_text_buffer_end_user_action(buffer);
+    return TRUE;
+}
+
+static void strip_line_end(gchar *s, gboolean leading)
+{
+    gsize len = strlen(s);
+    while (len > 0 && (s[len - 1] == ' ' || s[len - 1] == '\t'))
+        s[--len] = '\0';
+    if (leading) {
+        gchar *p = s;
+        while (*p == ' ' || *p == '\t') p++;
+        if (p != s) memmove(s, p, strlen(p) + 1);
+    }
+}
+
+gboolean dev_edit_join_lines(GtkTextBuffer *buffer)
+{
+    g_return_val_if_fail(GTK_IS_TEXT_BUFFER(buffer), FALSE);
+    gint first, last;
+    selected_lines(buffer, &first, &last);
+    if (first == last) {
+        if (last >= gtk_text_buffer_get_line_count(buffer) - 1) return FALSE;
+        last++;
+    }
+    GtkTextIter start, end;
+    gtk_text_buffer_get_iter_at_line(buffer, &start, first);
+    gtk_text_buffer_get_iter_at_line(buffer, &end, last);
+    line_end(&end);
+    g_autofree gchar *text = gtk_text_buffer_get_text(buffer, &start, &end, TRUE);
+    GString *joined = g_string_new(NULL);
+    gboolean first_out = TRUE;
+    gchar *save = NULL;
+    for (gchar *tok = strtok_r(text, "\n", &save); tok != NULL;
+         tok = strtok_r(NULL, "\n", &save)) {
+        strip_line_end(tok, !first_out);
+        if (*tok == 0) continue;
+        if (!first_out) g_string_append_c(joined, ' ');
+        g_string_append(joined, tok);
+        first_out = FALSE;
+    }
+    gtk_text_buffer_begin_user_action(buffer);
+    gtk_text_buffer_delete(buffer, &start, &end);
+    gtk_text_buffer_insert(buffer, &start, joined->str, -1);
+    gtk_text_buffer_end_user_action(buffer);
+    g_string_free(joined, TRUE);
+    GtkTextIter cursor;
+    gtk_text_buffer_get_iter_at_line(buffer, &cursor, first);
+    line_end(&cursor);
+    gtk_text_buffer_place_cursor(buffer, &cursor);
+    return TRUE;
+}
+
+gboolean dev_edit_trim_trailing(GtkTextBuffer *buffer)
+{
+    g_return_val_if_fail(GTK_IS_TEXT_BUFFER(buffer), FALSE);
+    GtkTextIter s, e;
+    gboolean selected = gtk_text_buffer_get_selection_bounds(buffer, &s, &e);
+    gint first, last;
+    if (selected) {
+        selected_lines(buffer, &first, &last);
+    } else {
+        first = 0;
+        last = gtk_text_buffer_get_line_count(buffer) - 1;
+    }
+    gboolean changed = FALSE;
+    gtk_text_buffer_begin_user_action(buffer);
+    for (gint l = first; l <= last; l++) {
+        GtkTextIter a, z, t;
+        gtk_text_buffer_get_iter_at_line(buffer, &a, l);
+        z = a;
+        line_end(&z);
+        t = z;
+        while (!gtk_text_iter_is_start(&t)) {
+            GtkTextIter prev = t;
+            gtk_text_iter_backward_char(&prev);
+            gunichar c = gtk_text_iter_get_char(&prev);
+            if (c != ' ' && c != '\t') break;
+            t = prev;
+        }
+        if (!gtk_text_iter_equal(&t, &z)) {
+            gtk_text_buffer_delete(buffer, &t, &z);
+            changed = TRUE;
+        }
+    }
+    gtk_text_buffer_end_user_action(buffer);
+    return changed;
+}
