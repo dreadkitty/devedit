@@ -420,7 +420,7 @@ static void test_search_edges(void)
         GtkTreeModel *model = gtk_tree_view_get_model(GTK_TREE_VIEW(tree));
         CHECK(count_match_rows(model) == 500, "exact-limit search returns 500 matches");
     }
-    GtkWidget *status = find_status(panel);
+    status = find_status(panel);
     CHECK(status != NULL &&
           strstr(gtk_label_get_text(GTK_LABEL(status)), "500-result display cap") != NULL,
           "exactly 500 matches describe the display cap without claiming hidden results");
