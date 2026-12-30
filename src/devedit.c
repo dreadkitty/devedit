@@ -1343,6 +1343,8 @@ static void cmd_show_bookmarks(Doc *d);
 static void cmd_clear_bookmarks(Doc *d);
 static void cmd_open_line(Doc *d, gboolean above);
 static void cmd_search_word_at_cursor(void);
+static void cmd_copy_path(Doc *d);
+static void show_transient_message(const char *msg);
 static void on_theme_selected(GtkCheckMenuItem *item, gpointer data);
 static void recent_populate_menu(GtkWidget *menu);
 static void on_recent_activate(GtkMenuItem *item, gpointer data);
@@ -2506,6 +2508,24 @@ static void on_tab_menu_close_all(GtkMenuItem *item, gpointer data)
     close_other_tabs(NULL);
 }
 
+static void cmd_copy_path(Doc *d)
+{
+    if (d == NULL) return;
+    if (d->path == NULL) {
+        show_transient_message("Untitled document has no file path");
+        return;
+    }
+    gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD), d->path, -1);
+    g_autofree gchar *msg = g_strdup_printf("Copied path: %s", d->path);
+    show_transient_message(msg);
+}
+
+static void on_tab_menu_copy_path(GtkMenuItem *item, gpointer data)
+{
+    (void)item;
+    cmd_copy_path((Doc *)data);
+}
+
 static gboolean on_tab_button_press(GtkWidget *w, GdkEventButton *ev, gpointer data)
 {
     (void)w;
@@ -2516,7 +2536,10 @@ static gboolean on_tab_button_press(GtkWidget *w, GdkEventButton *ev, gpointer d
     }
     if (ev->button != 3) return FALSE;
     GtkWidget *menu = gtk_menu_new();
-    GtkWidget *item = gtk_menu_item_new_with_label("Close");
+    GtkWidget *item = gtk_menu_item_new_with_label("Copy Full Path");
+    g_signal_connect(item, "activate", G_CALLBACK(on_tab_menu_copy_path), d);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+    item = gtk_menu_item_new_with_label("Close");
     g_object_set_data(G_OBJECT(item), "tab-doc", d);
     g_signal_connect(item, "activate", G_CALLBACK(on_tab_menu_close), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
@@ -4217,6 +4240,7 @@ static void p_del_word_fwd(void)  { Doc *d = current_doc(); if (d) cmd_delete_wo
 static void p_del_word_back(void) { Doc *d = current_doc(); if (d) cmd_delete_word_backward(d); }
 static void p_word_left(void)  { Doc *d = current_doc(); if (d) cmd_move_word(d, -1); }
 static void p_word_right(void) { Doc *d = current_doc(); if (d) cmd_move_word(d, +1); }
+static void p_copy_path(void)  { cmd_copy_path(current_doc()); }
 static void p_fullscreen(void) { on_fullscreen(NULL, NULL); }
 static void p_upper(void)   { Doc *d = current_doc(); if (d) cmd_change_case(d, DEV_EDIT_CASE_UPPER); }
 static void p_lower(void)   { Doc *d = current_doc(); if (d) cmd_change_case(d, DEV_EDIT_CASE_LOWER); }
@@ -4266,6 +4290,7 @@ static const PaletteCmd palette_cmds[] = {
     { "Close Tab",           "File",   "Ctrl+W",       p_close },
     { "Reload from Disk",    "File",   "F5",           p_reload },
     { "Reopen Closed Tab",   "File",   "Ctrl+Shift+T", p_reopen },
+    { "Copy Full Path",      "File",   "",             p_copy_path },
     { "Quit",                "File",   "Ctrl+Q",       p_quit },
     { "Undo",                "Edit",   "Ctrl+Z",       p_undo },
     { "Redo",                "Edit",   "Ctrl+Y",       p_redo },
