@@ -6467,9 +6467,80 @@ static void print_help(void)
         "Usage: devedit [OPTION] [FILE...]\n\n"
         "Options:\n"
         "  --selftest    Run headless I/O self-tests and exit\n"
+        "  --smoke-test  Build the window and verify its structure, then exit\n"
         "  --version     Print version and exit\n"
         "  --help        Show this help and exit\n\n"
         "Files listed on the command line are opened in tabs on startup.\n");
+}
+
+static GtkWidget *find_widget_of_type(GtkWidget *root, GType type)
+{
+    if (root == NULL) return NULL;
+    if (G_TYPE_CHECK_INSTANCE_TYPE(root, type)) return root;
+    if (!GTK_IS_CONTAINER(root)) return NULL;
+    GList *children = gtk_container_get_children(GTK_CONTAINER(root));
+    GtkWidget *found = NULL;
+    for (GList *l = children; l != NULL; l = l->next) {
+        found = find_widget_of_type(l->data, type);
+        if (found != NULL) break;
+    }
+    g_list_free(children);
+    return found;
+}
+
+static guint count_widgets_of_type(GtkWidget *root, GType type)
+{
+    if (root == NULL) return 0;
+    guint n = G_TYPE_CHECK_INSTANCE_TYPE(root, type) ? 1 : 0;
+    if (!GTK_IS_CONTAINER(root)) return n;
+    GList *children = gtk_container_get_children(GTK_CONTAINER(root));
+    for (GList *l = children; l != NULL; l = l->next)
+        n += count_widgets_of_type(l->data, type);
+    g_list_free(children);
+    return n;
+}
+
+static gint run_smoke_test(void)
+{
+    gint failures = 0;
+#define SMOKE_CHECK(cond, msg) G_STMT_START { \
+    if (!(cond)) { g_printerr("  [SMOKE-FAIL] %s\n", msg); failures++; } \
+} G_STMT_END
+
+    SMOKE_CHECK(app.window != NULL, "main window exists");
+    SMOKE_CHECK(app.notebook != NULL, "notebook exists");
+    SMOKE_CHECK(app.search_bar != NULL, "search bar exists");
+    SMOKE_CHECK(app.save_btn != NULL, "save button exists");
+    SMOKE_CHECK(app.pos_label != NULL && app.lang_label != NULL,
+                "status bar labels exist");
+
+    GtkWidget *menubar = find_widget_of_type(app.window, GTK_TYPE_MENU_BAR);
+    SMOKE_CHECK(menubar != NULL, "menu bar exists");
+    if (menubar != NULL) {
+        GList *menus = gtk_container_get_children(GTK_CONTAINER(menubar));
+        SMOKE_CHECK(g_list_length(menus) == 5, "five top-level menus");
+        for (GList *l = menus; l != NULL; l = l->next) {
+            GtkWidget *sub = gtk_menu_item_get_submenu(GTK_MENU_ITEM(l->data));
+            gboolean populated = FALSE;
+            if (sub != NULL) {
+                GList *items = gtk_container_get_children(GTK_CONTAINER(sub));
+                populated = items != NULL;
+                g_list_free(items);
+            }
+            SMOKE_CHECK(populated, "each menu has items");
+        }
+        g_list_free(menus);
+    }
+
+    guint buttons = count_widgets_of_type(app.window, GTK_TYPE_BUTTON);
+    SMOKE_CHECK(buttons >= 5, "header and tab buttons present");
+
+    SMOKE_CHECK(gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook)) >= 1,
+                "at least one document tab");
+
+#undef SMOKE_CHECK
+    if (failures == 0) g_print("gui-smoke: all checks passed\n");
+    return failures == 0 ? 0 : 1;
 }
 
 int main(int argc, char **argv)
@@ -6478,6 +6549,7 @@ int main(int argc, char **argv)
     umask(um);
     g_default_mode = (guint32)(0666 & ~um);
 
+    gboolean smoke = FALSE;
     for (int i = 1; i < argc; i++) {
         if (g_strcmp0(argv[i], "--selftest") == 0)
             return run_selftests();
@@ -6489,10 +6561,16 @@ int main(int argc, char **argv)
             print_help();
             return 0;
         }
+        if (g_strcmp0(argv[i], "--smoke-test") == 0)
+            smoke = TRUE;
     }
 
     prefs_load();
-    gtk_init(&argc, &argv);
+    if (smoke) {
+        if (!gtk_init_check(&argc, &argv)) return 77;
+    } else {
+        gtk_init(&argc, &argv);
+    }
     detect_system_theme();
     g_set_application_name("DevEdit");
     g_set_prgname("devedit");
@@ -6504,6 +6582,11 @@ int main(int argc, char **argv)
     }
     apply_theme();
     refresh_ui();
+    if (smoke) {
+        if (gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook)) == 0)
+            new_untitled();
+        return run_smoke_test();
+    }
     gtk_widget_show_all(app.window);
     gtk_widget_hide(app.search_bar);
     gtk_widget_hide(app.warn_bar);
