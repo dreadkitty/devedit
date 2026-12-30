@@ -4800,7 +4800,7 @@ static void cb_count_words(GtkWidget *w, gpointer d)  { (void)w; (void)d; Doc *d
 static void cb_select_all(GtkWidget *w, gpointer d)   { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_select_all(doc); }
 static void cb_toggle_bookmark(GtkWidget *w, gpointer d)  { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_toggle_bookmark(doc); }
 static void cb_bookmark_next(GtkWidget *w, gpointer d)    { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_bookmark_next(doc, TRUE); }
-static void cb_bookmark_prev(GtkWidget *w, gpointer d)    { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_bookmark_prev(doc); }
+static void cb_bookmark_prev(GtkWidget *w, gpointer d)    { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_bookmark_next(doc, FALSE); }
 static void cb_show_bookmarks(GtkWidget *w, gpointer d)   { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_show_bookmarks(doc); }
 static void cb_clear_bookmarks(GtkWidget *w, gpointer d)  { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_clear_bookmarks(doc); }
 static void cb_open_above(GtkWidget *w, gpointer d) { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_open_line(doc, TRUE); }
