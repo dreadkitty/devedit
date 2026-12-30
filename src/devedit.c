@@ -2333,7 +2333,10 @@ static gchar *theme_css(void)
     devedit_appearance_append_css(s, &palette);
     g_string_append_printf(s,
         ".devedit-topbar { background-color: %s; border-bottom: 1px solid %s; padding: 5px 12px; }\n"
-        ".devedit-brand { color: %s; font-size: 12pt; font-weight: 700; }\n"
+        ".devedit-topbar .devedit-brand { color: %s; font-size: 12pt; font-weight: 700;"
+        " background-image: none; background-color: transparent; border: none;"
+        " box-shadow: none; padding: 2px 8px; }\n"
+        ".devedit-topbar .devedit-brand:hover { background-color: %s; }\n"
         ".devedit-topbar button { padding: 3px 9px; border-radius: 6px; }\n"
         ".devedit-topbar .devedit-menu-button { background-image: none;"
         " background-color: transparent; border: 1px solid transparent;"
@@ -2341,8 +2344,8 @@ static gchar *theme_css(void)
         ".devedit-topbar .devedit-menu-button:hover { background-color: %s; color: %s; }\n"
         ".devedit-topbar .devedit-menu-button:checked { background-color: %s; color: %s; }\n"
         ".devedit-hint { color: %s; font-size: 12pt; }\n",
-        t->surface, t->border, t->accent, t->text, t->overlay, t->text,
-        t->overlay, t->text, t->muted);
+        t->surface, t->border, t->accent, t->overlay, t->text, t->overlay,
+        t->text, t->overlay, t->text, t->muted);
     return g_string_free(s, FALSE);
 }
 
@@ -6036,11 +6039,13 @@ static void build_search_bar(GtkWidget *vbox)
     gtk_widget_set_tooltip_text(app.s_wrap, "Wrap around");
     g_signal_connect(app.s_wrap, "toggled", G_CALLBACK(on_search_toggle), NULL);
     gtk_box_pack_start(GTK_BOX(find_row), app.s_wrap, FALSE, FALSE, 0);
-    GtkWidget *prev_btn = gtk_button_new_with_label("\u2191");
+    GtkWidget *prev_btn = gtk_button_new_from_icon_name("go-up-symbolic",
+                                                         GTK_ICON_SIZE_MENU);
     gtk_widget_set_tooltip_text(prev_btn, "Previous (Shift+F3)");
     g_signal_connect(prev_btn, "clicked", G_CALLBACK(on_search_prev), NULL);
     gtk_box_pack_start(GTK_BOX(find_row), prev_btn, FALSE, FALSE, 0);
-    GtkWidget *next_btn = gtk_button_new_with_label("\u2193");
+    GtkWidget *next_btn = gtk_button_new_from_icon_name("go-down-symbolic",
+                                                         GTK_ICON_SIZE_MENU);
     gtk_widget_set_tooltip_text(next_btn, "Next (F3)");
     g_signal_connect(next_btn, "clicked", G_CALLBACK(on_search_next), NULL);
     gtk_box_pack_start(GTK_BOX(find_row), next_btn, FALSE, FALSE, 0);
@@ -6048,7 +6053,8 @@ static void build_search_bar(GtkWidget *vbox)
     gtk_style_context_add_class(gtk_widget_get_style_context(app.count_label),
                                 "devedit-count");
     gtk_box_pack_start(GTK_BOX(find_row), app.count_label, FALSE, FALSE, 0);
-    GtkWidget *close_btn = gtk_button_new_with_label("\u00D7");
+    GtkWidget *close_btn = gtk_button_new_from_icon_name("window-close-symbolic",
+                                                          GTK_ICON_SIZE_MENU);
     gtk_button_set_relief(GTK_BUTTON(close_btn), GTK_RELIEF_NONE);
     gtk_widget_set_tooltip_text(close_btn, "Close (Escape)");
     g_signal_connect(close_btn, "clicked", G_CALLBACK(on_search_close), NULL);
@@ -6118,8 +6124,11 @@ static void build_ui(void)
     GtkWidget *header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
     devedit_appearance_add_class(header, "devedit-topbar");
     gtk_box_pack_start(GTK_BOX(vbox), header, FALSE, FALSE, 0);
-    GtkWidget *brand = gtk_label_new("DevEdit");
+    GtkWidget *brand = gtk_button_new_with_label("DevEdit");
     devedit_appearance_add_class(brand, "devedit-brand");
+    gtk_widget_set_tooltip_text(brand, "About DevEdit");
+    atk_object_set_name(gtk_widget_get_accessible(brand), "About DevEdit");
+    g_signal_connect(brand, "clicked", G_CALLBACK(on_about), NULL);
     gtk_box_pack_start(GTK_BOX(header), brand, FALSE, FALSE, 8);
 
     /* File menu */
