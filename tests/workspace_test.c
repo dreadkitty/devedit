@@ -4,6 +4,8 @@
 #include <glib/gstdio.h>
 #include <unistd.h>
 
+#include <unistd.h>
+
 #include "workspace.h"
 
 static gint failures = 0;
