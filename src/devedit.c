@@ -1235,6 +1235,7 @@ struct _Doc {
     gboolean indent_spaces;
     guint indent_width;
     guint64 edit_gen, save_gen;
+    gboolean pinned;
     gchar *path;
     gchar *label;
     GtkWidget *tab_label;
@@ -1882,7 +1883,8 @@ static void update_tab_label(Doc *d)
         g_autofree gchar *tail = g_utf8_substring(d->label, length - 13, length);
         short_name = g_strconcat(head, "…", tail, NULL);
     } else short_name = g_strdup(d->label);
-    g_autofree gchar *t = g_strdup_printf("%s%s", mod ? "\u25CF " : "", short_name);
+    g_autofree gchar *t = g_strdup_printf("%s%s%s", d->pinned ? "\u2605 " : "",
+                                          mod ? "\u25CF " : "", short_name);
     gtk_label_set_text(GTK_LABEL(d->tab_label), t);
     gtk_widget_set_tooltip_text(d->tab_label,
                                 d->path ? d->path : "Unsaved document");
@@ -2441,6 +2443,10 @@ static gboolean doc_needs_confirm(Doc *d)
 static void close_request(Doc *d)
 {
     if (d == NULL || d->detached) return;
+    if (d->pinned) {
+        show_transient_message("Tab is pinned — unpin it from the tab menu first");
+        return;
+    }
     if (d->saving) {
         g_autofree gchar *sec = g_strdup_printf(
             "A save is still running for \u201C%s\u201D. Cancel it and discard changes?",
@@ -2565,6 +2571,19 @@ static void on_tab_menu_copy_path(GtkMenuItem *item, gpointer data)
     cmd_copy_path((Doc *)data);
 }
 
+static void toggle_pin(Doc *d)
+{
+    if (d == NULL || d->detached) return;
+    d->pinned = !d->pinned;
+    update_tab_label(d);
+}
+
+static void on_tab_menu_pin(GtkMenuItem *item, gpointer data)
+{
+    (void)item;
+    toggle_pin((Doc *)data);
+}
+
 static gboolean on_tab_button_press(GtkWidget *w, GdkEventButton *ev, gpointer data)
 {
     (void)w;
@@ -2577,6 +2596,9 @@ static gboolean on_tab_button_press(GtkWidget *w, GdkEventButton *ev, gpointer d
     GtkWidget *menu = gtk_menu_new();
     GtkWidget *item = gtk_menu_item_new_with_label("Copy Full Path");
     g_signal_connect(item, "activate", G_CALLBACK(on_tab_menu_copy_path), d);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+    item = gtk_menu_item_new_with_label(d->pinned ? "Unpin Tab" : "Pin Tab");
+    g_signal_connect(item, "activate", G_CALLBACK(on_tab_menu_pin), d);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
     item = gtk_menu_item_new_with_label("Close");
     g_object_set_data(G_OBJECT(item), "tab-doc", d);
@@ -4288,6 +4310,7 @@ static void p_word_right(void) { Doc *d = current_doc(); if (d) cmd_move_word(d,
 static void p_copy_path(void)  { cmd_copy_path(current_doc()); }
 static void p_close_right(void) { close_tabs_in_direction(current_doc(), +1); }
 static void p_close_left(void)  { close_tabs_in_direction(current_doc(), -1); }
+static void p_pin_tab(void)     { toggle_pin(current_doc()); }
 static void p_fullscreen(void) { on_fullscreen(NULL, NULL); }
 static void p_upper(void)   { Doc *d = current_doc(); if (d) cmd_change_case(d, DEV_EDIT_CASE_UPPER); }
 static void p_lower(void)   { Doc *d = current_doc(); if (d) cmd_change_case(d, DEV_EDIT_CASE_LOWER); }
@@ -4340,6 +4363,7 @@ static const PaletteCmd palette_cmds[] = {
     { "Copy Full Path",      "File",   "",             p_copy_path },
     { "Close Tabs to the Right", "File", "",           p_close_right },
     { "Close Tabs to the Left",  "File", "",           p_close_left },
+    { "Pin / Unpin Tab",     "File",   "",             p_pin_tab },
     { "Quit",                "File",   "Ctrl+Q",       p_quit },
     { "Undo",                "Edit",   "Ctrl+Z",       p_undo },
     { "Redo",                "Edit",   "Ctrl+Y",       p_redo },
