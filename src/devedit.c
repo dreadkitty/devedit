@@ -2508,6 +2508,45 @@ static void on_tab_menu_close_all(GtkMenuItem *item, gpointer data)
     close_other_tabs(NULL);
 }
 
+static void close_tabs_in_direction(Doc *current, gint direction)
+{
+    gint current_idx = -1;
+    gint n = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook));
+    for (gint i = 0; i < n; i++) {
+        GtkWidget *page = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app.notebook), i);
+        if (g_object_get_data(G_OBJECT(page), "devedit-doc") == current) {
+            current_idx = i;
+            break;
+        }
+    }
+    if (current_idx < 0) return;
+    GList *docs = NULL;
+    for (gint i = 0; i < n; i++) {
+        if (direction > 0 ? i <= current_idx : i >= current_idx) continue;
+        GtkWidget *page = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app.notebook), i);
+        Doc *d = g_object_get_data(G_OBJECT(page), "devedit-doc");
+        if (d != NULL) docs = g_list_append(docs, doc_ref(d));
+    }
+    for (GList *l = docs; l != NULL; l = l->next) {
+        Doc *d = l->data;
+        if (!d->detached) close_request(d);
+        doc_unref(d);
+    }
+    g_list_free(docs);
+}
+
+static void on_tab_menu_close_right(GtkMenuItem *item, gpointer data)
+{
+    (void)item;
+    close_tabs_in_direction((Doc *)data, +1);
+}
+
+static void on_tab_menu_close_left(GtkMenuItem *item, gpointer data)
+{
+    (void)item;
+    close_tabs_in_direction((Doc *)data, -1);
+}
+
 static void cmd_copy_path(Doc *d)
 {
     if (d == NULL) return;
@@ -2545,6 +2584,12 @@ static gboolean on_tab_button_press(GtkWidget *w, GdkEventButton *ev, gpointer d
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
     item = gtk_menu_item_new_with_label("Close Other Tabs");
     g_signal_connect(item, "activate", G_CALLBACK(on_tab_menu_close_others), d);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+    item = gtk_menu_item_new_with_label("Close Tabs to the Right");
+    g_signal_connect(item, "activate", G_CALLBACK(on_tab_menu_close_right), d);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+    item = gtk_menu_item_new_with_label("Close Tabs to the Left");
+    g_signal_connect(item, "activate", G_CALLBACK(on_tab_menu_close_left), d);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
     item = gtk_menu_item_new_with_label("Close All Tabs");
     g_signal_connect(item, "activate", G_CALLBACK(on_tab_menu_close_all), NULL);
@@ -4241,6 +4286,8 @@ static void p_del_word_back(void) { Doc *d = current_doc(); if (d) cmd_delete_wo
 static void p_word_left(void)  { Doc *d = current_doc(); if (d) cmd_move_word(d, -1); }
 static void p_word_right(void) { Doc *d = current_doc(); if (d) cmd_move_word(d, +1); }
 static void p_copy_path(void)  { cmd_copy_path(current_doc()); }
+static void p_close_right(void) { close_tabs_in_direction(current_doc(), +1); }
+static void p_close_left(void)  { close_tabs_in_direction(current_doc(), -1); }
 static void p_fullscreen(void) { on_fullscreen(NULL, NULL); }
 static void p_upper(void)   { Doc *d = current_doc(); if (d) cmd_change_case(d, DEV_EDIT_CASE_UPPER); }
 static void p_lower(void)   { Doc *d = current_doc(); if (d) cmd_change_case(d, DEV_EDIT_CASE_LOWER); }
@@ -4291,6 +4338,8 @@ static const PaletteCmd palette_cmds[] = {
     { "Reload from Disk",    "File",   "F5",           p_reload },
     { "Reopen Closed Tab",   "File",   "Ctrl+Shift+T", p_reopen },
     { "Copy Full Path",      "File",   "",             p_copy_path },
+    { "Close Tabs to the Right", "File", "",           p_close_right },
+    { "Close Tabs to the Left",  "File", "",           p_close_left },
     { "Quit",                "File",   "Ctrl+Q",       p_quit },
     { "Undo",                "Edit",   "Ctrl+Z",       p_undo },
     { "Redo",                "Edit",   "Ctrl+Y",       p_redo },
