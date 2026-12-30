@@ -138,11 +138,34 @@ static void test_candidates(void)
     g_object_unref(b);
 }
 
+static guint begin_user_action_count;
+static guint end_user_action_count;
+
+static void count_begin_user_action(GtkTextBuffer *buffer, gpointer data)
+{
+    (void)buffer; (void)data;
+    begin_user_action_count++;
+}
+
+static void count_end_user_action(GtkTextBuffer *buffer, gpointer data)
+{
+    (void)buffer; (void)data;
+    end_user_action_count++;
+}
+
 static void test_apply(void)
 {
     GtkTextBuffer *b = make_buffer("foo ba");
+    begin_user_action_count = 0;
+    end_user_action_count = 0;
+    g_signal_connect(b, "begin-user-action",
+                     G_CALLBACK(count_begin_user_action), NULL);
+    g_signal_connect(b, "end-user-action",
+                     G_CALLBACK(count_end_user_action), NULL);
     place_cursor_offset(b, 6);
     dev_completion_apply(b, "bar");
+    CHECK(begin_user_action_count == 1 && end_user_action_count == 1,
+          "completion replacement is one undoable user action");
     gchar *t = buffer_text(b);
     CHECK(strcmp(t, "foo bar") == 0, "apply replaces prefix");
     g_free(t);
