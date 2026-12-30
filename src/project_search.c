@@ -45,6 +45,7 @@ typedef struct {
     gboolean result_cap_reached;
     gboolean scan_limit_reached;
     guint directories_skipped;
+    guint files_skipped;
 } SearchResults;
 
 typedef struct {
@@ -249,22 +250,50 @@ static void search_text(const gchar *path, const gchar *text, gsize length,
 }
 
 /* Search a bounded amount of text from each regular file on the worker thread. */
+static gboolean stat_same_file(const struct stat *a, const struct stat *b);
+
 static void search_file(const gchar *path, const gchar *needle, gboolean match_case,
                         GRegex *regex, SearchResults *results, GCancellable *cancel)
 {
-    g_autoptr(GFile) file = g_file_new_for_path(path);
-    g_autoptr(GFileInputStream) stream = g_file_read(file, cancel, NULL);
-    if (stream == NULL) return;
+    int fd = g_open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0);
+    if (fd < 0) {
+        if (!g_cancellable_is_cancelled(cancel)) results->files_skipped++;
+        return;
+    }
+    struct stat before = {0};
+    if (fstat(fd, &before) != 0 || !S_ISREG(before.st_mode) ||
+        before.st_size < 0 || (guint64)before.st_size > SEARCH_MAX_FILE_BYTES) {
+        close(fd);
+        if (!g_cancellable_is_cancelled(cancel)) results->files_skipped++;
+        return;
+    }
 
     g_autoptr(GByteArray) bytes = g_byte_array_new();
     guint8 chunk[8192];
+    gboolean skipped = FALSE;
     for (;;) {
-        gssize count = g_input_stream_read(G_INPUT_STREAM(stream), chunk, sizeof chunk,
-                                          cancel, NULL);
-        if (count < 0) return;
+        if (g_cancellable_is_cancelled(cancel)) break;
+        ssize_t count = read(fd, chunk, sizeof chunk);
+        if (count < 0 && errno == EINTR) continue;
+        if (count < 0) { skipped = TRUE; break; }
         if (count == 0) break;
-        if ((gsize)count > SEARCH_MAX_FILE_BYTES - bytes->len) return;
+        if ((gsize)count > SEARCH_MAX_FILE_BYTES - bytes->len) {
+            skipped = TRUE;
+            break;
+        }
         g_byte_array_append(bytes, chunk, (guint)count);
+    }
+    struct stat after = {0}, path_after = {0};
+    if (!g_cancellable_is_cancelled(cancel) &&
+        (fstat(fd, &after) != 0 || lstat(path, &path_after) != 0 ||
+         !stat_same_file(&before, &after) || !stat_same_file(&before, &path_after)))
+        skipped = TRUE;
+    close(fd);
+    if (g_cancellable_is_cancelled(cancel)) return;
+    if (skipped || memchr(bytes->data, '\0', bytes->len) != NULL ||
+        !g_utf8_validate((const gchar *)bytes->data, (gssize)bytes->len, NULL)) {
+        results->files_skipped++;
+        return;
     }
     if (bytes->len != 0)
         search_text(path, (const gchar *)bytes->data, bytes->len, needle, match_case,
@@ -685,6 +714,13 @@ static void search_finished(GObject *source, GAsyncResult *result, gpointer data
         ? g_strdup_printf("No matches%s", limit_note)
         : g_strdup_printf("%u lines in %u files%s",
             results->matches->len, files, limit_note);
+    if (results->files_skipped > 0) {
+        guint n = results->files_skipped;
+        g_autofree gchar *partial = g_strdup_printf(
+            "%s; %u file%s skipped", summary, n, n == 1 ? "" : "s");
+        g_free(g_steal_pointer(&summary));
+        summary = g_steal_pointer(&partial);
+    }
     if (results->directories_skipped > 0) {
         guint n = results->directories_skipped;
         g_autofree gchar *partial = g_strdup_printf(
