@@ -62,6 +62,15 @@ file_index_test = executable('file-index-test',
 
 test('file-index', file_index_test)
 
+document_text_test = executable('document-text-test',
+  sources: files('tests/document_text_test.c', 'src/document_text.c'),
+  dependencies: deps,
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('document-text', document_text_test)
+
 install_data('devedit.desktop',
   install_dir: get_option('datadir') / 'applications')
 install_data('devedit.svg',
