@@ -1120,6 +1120,19 @@ static gboolean t_save_target_identity(const char *dir)
     return ok;
 }
 
+static gboolean t_new_save_target_appeared(const char *dir)
+{
+    g_autofree gchar *path = g_build_filename(dir, "appeared-during-save.txt", NULL);
+    g_autoptr(GError) error = NULL;
+    CHECK(save_target_still_absent(path, &error), "nonexistent new target remains available");
+    CHECK(fixture_write(path, "created elsewhere\n", 18), "create target from another process");
+    CHECK(!save_target_still_absent(path, &error), "new target appearance is rejected");
+    CHECK(g_error_matches(error, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE),
+          "new target appearance reports external change");
+    g_unlink(path);
+    return TRUE;
+}
+
 static int run_selftests(void)
 {
     g_autoptr(GError) e = NULL;
@@ -1133,7 +1146,7 @@ static int run_selftests(void)
         t_mode0600, t_rodir, t_badutf8, t_nul, t_empty, t_oversize,
         t_fifo, t_external, t_mixed, t_newfile, t_backup, t_paste_eol,
         t_bom16be, t_mtime_ok, t_transform, t_word_count, t_mode_special,
-        t_save_target_identity
+        t_save_target_identity, t_new_save_target_appeared
     };
     int passed = 0, failed = 0;
     for (gsize i = 0; i < G_N_ELEMENTS(tests); i++) {
