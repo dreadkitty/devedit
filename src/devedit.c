@@ -406,7 +406,9 @@ static gboolean recheck_save_target(const SaveRequest *req, const struct stat *s
     if (req->check_mtime &&
         (stat_sec(&st2) != req->mtime_sec ||
          (guint64)st2.st_mtim.tv_nsec != req->mtime_nsec ||
-         (guint64)st2.st_size != req->fsize)) {
+         (guint64)st2.st_size != req->fsize ||
+         (st2.st_mode & 07777u) != (st->st_mode & 07777u) ||
+         st2.st_uid != st->st_uid || st2.st_gid != st->st_gid)) {
         g_set_error(error, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE,
                     "File was modified by another program: %s", req->path);
         return FALSE;
@@ -568,9 +570,20 @@ static void save_thread(GTask *task, gpointer source, gpointer task_data,
     }
     /* fchown() clears setuid/setgid bits on Linux even when the owner and
      * group do not change, so restore ownership before setting the mode. */
-    if (exists && fchown(sfd, st.st_uid, st.st_gid) != 0 && errno != EPERM) {
-        set_errno_error(&err, errno, "Cannot preserve owner of", req->path);
-        goto fail;
+    if (exists && fchown(sfd, st.st_uid, st.st_gid) != 0) {
+        gint saved_errno = errno;
+        struct stat temp_st = {0};
+        /* EPERM is harmless only when the temporary file already has the
+         * exact owner and group. Never silently change either attribute. */
+        if (saved_errno != EPERM || fstat(sfd, &temp_st) != 0 ||
+            temp_st.st_uid != st.st_uid || temp_st.st_gid != st.st_gid) {
+            if (saved_errno == EPERM)
+                g_set_error(&err, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED,
+                            "Cannot preserve owner/group of %s", req->path);
+            else
+                set_errno_error(&err, saved_errno, "Cannot preserve owner/group of", req->path);
+            goto fail;
+        }
     }
     if (fchmod(sfd, (mode_t)mode) != 0) {
         set_errno_error(&err, errno, "Cannot preserve permissions on", tmpl);
@@ -1143,13 +1156,17 @@ static gboolean t_word_count(const char *dir)
 
 static gboolean t_mode_special(const char *dir)
 {
-    const char *name = "setuid/setgid bits preserved"; gboolean ok = TRUE;
+    const char *name = "special bits and owner/group preserved"; gboolean ok = TRUE;
     g_autofree gchar *p = g_build_filename(dir, "special.txt", NULL);
     g_autoptr(GError) e = NULL;
+    struct stat before = {0}, after = {0};
     CHECK(fixture_write(p, "s\n", 2), "fixture");
     CHECK(g_chmod(p, 02755) == 0, "chmod setgid");
+    CHECK(g_stat(p, &before) == 0, "stat original owner/group");
     g_autofree SaveResult *sr = save_sync(mk_req(p, "t\n", ENC_UTF8, FALSE, NL_LF, FALSE, NULL, FALSE), &e);
     CHECK(sr != NULL && sr->mode == 02755u, "setgid mode");
+    CHECK(g_stat(p, &after) == 0 && after.st_uid == before.st_uid &&
+          after.st_gid == before.st_gid, "owner/group preserved");
     g_clear_error(&e);
     CHECK(g_chmod(p, 04755) == 0, "chmod setuid");
     sr = save_sync(mk_req(p, "u\n", ENC_UTF8, FALSE, NL_LF, FALSE, NULL, FALSE), &e);
@@ -1175,6 +1192,30 @@ static gboolean t_save_target_identity(const char *dir)
     CHECK(same_file_identity(&a, &a), "same inode identity is accepted");
     g_unlink(original);
     g_unlink(replacement);
+    return ok;
+}
+
+static gboolean t_save_target_mode_race(const char *dir)
+{
+    const char *name = "save detects permission changes during write";
+    gboolean ok = TRUE;
+    g_autofree gchar *path = g_build_filename(dir, "mode-race.txt", NULL);
+    g_autoptr(GError) error = NULL;
+    struct stat initial = {0};
+    CHECK(fixture_write(path, "same\n", 5), "write mode-race fixture");
+    CHECK(g_stat(path, &initial) == 0, "stat initial mode");
+    SaveRequest req = {0};
+    req.path = path;
+    req.check_mtime = TRUE;
+    req.mtime_sec = stat_sec(&initial);
+    req.mtime_nsec = (guint64)initial.st_mtim.tv_nsec;
+    req.fsize = (guint64)initial.st_size;
+    CHECK(g_chmod(path, 0600) == 0, "change target permissions mid-save");
+    CHECK(!recheck_save_target(&req, &initial, TRUE, FALSE, &error),
+          "permission change is detected before replacement");
+    CHECK(g_error_matches(error, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE),
+          "permission change uses external-change error");
+    g_unlink(path);
     return ok;
 }
 
@@ -1499,7 +1540,8 @@ static int run_selftests(void)
         t_mode0600, t_rodir, t_badutf8, t_nul, t_empty, t_oversize,
         t_fifo, t_external, t_mixed, t_newfile, t_backup, t_paste_eol,
         t_bom16be, t_mtime_ok, t_transform, t_word_count, t_mode_special,
-        t_save_target_identity, t_new_save_target_no_replace,
+        t_save_target_identity, t_save_target_mode_race,
+        t_new_save_target_no_replace,
         t_link_noreplace_fallback,
         t_overwrite_consent, t_readonly_save_as_preserves_source,
         t_mid_save_race, t_readonly_save_requires_new_target,
