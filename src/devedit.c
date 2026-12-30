@@ -2662,8 +2662,14 @@ static void on_zoom_reset(GtkWidget *w, gpointer data)
 static void on_fullscreen(GtkWidget *w, gpointer data)
 {
     (void)w; (void)data;
-    if (gtk_window_is_maximized(GTK_WINDOW(app.window)))
-        gtk_window_unmaximize(GTK_WINDOW(app.window));
+    /* Decide by the actual window state: pressing F11 while already
+     * fullscreen must leave fullscreen, and a maximized window is not
+     * fullscreen. */
+    GdkWindow *gdk = gtk_widget_get_window(app.window);
+    gboolean fullscreen = gdk != NULL &&
+        (gdk_window_get_state(gdk) & GDK_WINDOW_STATE_FULLSCREEN) != 0;
+    if (fullscreen)
+        gtk_window_unfullscreen(GTK_WINDOW(app.window));
     else
         gtk_window_fullscreen(GTK_WINDOW(app.window));
 }
@@ -4106,8 +4112,16 @@ static gboolean palette_key_cb(GtkWidget *w, GdkEventKey *ev, gpointer data)
         return TRUE;
     case GDK_KEY_Return:
     case GDK_KEY_KP_Enter: {
+        /* Never run a row the current filter has hidden. */
         GtkListBoxRow *row = gtk_list_box_get_selected_row(GTK_LIST_BOX(palette_list));
-        if (row == NULL) row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(palette_list), 0);
+        if (row != NULL && !gtk_widget_get_visible(GTK_WIDGET(row))) row = NULL;
+        if (row == NULL)
+            for (gint i = 0; row == NULL; i++) {
+                GtkListBoxRow *candidate =
+                    gtk_list_box_get_row_at_index(GTK_LIST_BOX(palette_list), i);
+                if (candidate == NULL) break;
+                if (gtk_widget_get_visible(GTK_WIDGET(candidate))) row = candidate;
+            }
         if (row != NULL)
             palette_execute(dlg, g_object_get_data(G_OBJECT(row), "palette-cmd"));
         return TRUE;
@@ -4141,6 +4155,8 @@ static void palette_filter_cb(GtkEditable *e, gpointer data)
         }
     }
     g_list_free(children);
+    /* Drop a stale selection when nothing matches, so Enter does nothing. */
+    if (!selected_any) gtk_list_box_unselect_all(GTK_LIST_BOX(palette_list));
 }
 
 static void cmd_palette_open(void)
