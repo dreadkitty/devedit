@@ -27,6 +27,10 @@ devedit = executable('devedit',
 
 test('selftest', devedit, args: '--selftest')
 
+# Builds the real window under a display (xvfb-run in CI) and verifies the
+# chrome structure: menu bar populated, buttons present, tabs working.
+test('gui-smoke', devedit, args: '--smoke-test', timeout: 60)
+
 # Deterministic mid-save replacement race: an LD_PRELOAD shim swaps the save
 # target's inode during the temporary file's fsync. The race selftest skips
 # unless DEVEDIT_RACE_TEST is set, so the plain selftest run is unaffected.
