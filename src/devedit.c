@@ -1766,6 +1766,7 @@ static void on_occurrences_changed(GObject *o, GParamSpec *p, gpointer data);
 static void closed_push(const char *path);
 static void search_apply_settings(void);
 static void search_update_count(void);
+static void schedule_search_highlight(void);
 static void search_show(gboolean with_replace);
 static void search_hide(void);
 static void search_go(gboolean backward);
@@ -1868,6 +1869,9 @@ static void on_buffer_changed(GtkTextBuffer *b, gpointer data)
     (void)b;
     Doc *d = data;
     d->edit_gen++;
+    if (current_doc() == d && app.search_bar != NULL &&
+        gtk_widget_get_visible(app.search_bar))
+        schedule_search_highlight();
 }
 
 static void update_position_label(Doc *d)
@@ -4590,6 +4594,94 @@ static void search_update_count(void)
     gtk_label_set_text(GTK_LABEL(app.count_label), t);
 }
 
+#define SEARCH_HL_TAG "devedit-search-highlight"
+#define SEARCH_HL_MAX 2000u
+
+static guint search_hl_timeout = 0;
+static gboolean search_hl_in_delayed = FALSE;
+
+static void clear_search_highlight(Doc *d)
+{
+    if (d == NULL || d->buffer == NULL) return;
+    GtkTextBuffer *b = GTK_TEXT_BUFFER(d->buffer);
+    if (gtk_text_tag_table_lookup(gtk_text_buffer_get_tag_table(b),
+                                  SEARCH_HL_TAG) == NULL) return;
+    GtkTextIter s, e;
+    gtk_text_buffer_get_bounds(b, &s, &e);
+    gtk_text_buffer_remove_tag_by_name(b, SEARCH_HL_TAG, &s, &e);
+}
+
+static void highlight_search_matches(Doc *d)
+{
+    clear_search_highlight(d);
+    if (d == NULL || d->detached || d->buffer == NULL) return;
+    const gchar *needle = gtk_entry_get_text(GTK_ENTRY(app.search_entry));
+    if (needle == NULL || needle[0] == 0) return;
+    g_autoptr(GError) rerr = gtk_source_search_context_get_regex_error(d->search);
+    if (rerr != NULL) return;
+    GtkTextBuffer *b = GTK_TEXT_BUFFER(d->buffer);
+    if (gtk_text_tag_table_lookup(gtk_text_buffer_get_tag_table(b),
+                                  SEARCH_HL_TAG) == NULL) {
+        GdkRGBA rgba;
+        gdk_rgba_parse(&rgba, "rgba(255, 213, 79, 0.35)");
+        gtk_text_buffer_create_tag(b, SEARCH_HL_TAG, "background-rgba", &rgba, NULL);
+    }
+    GtkTextIter pos, end;
+    gtk_text_buffer_get_bounds(b, &pos, &end);
+    guint count = 0;
+    while (count < SEARCH_HL_MAX) {
+        GtkTextIter ms, me;
+        gboolean wrapped = FALSE;
+        if (!gtk_source_search_context_forward(d->search, &pos, &ms, &me, &wrapped))
+            break;
+        if (gtk_text_iter_equal(&ms, &me)) {
+            if (!gtk_text_iter_forward_char(&me)) break;
+            pos = me;
+            continue;
+        }
+        gtk_text_buffer_apply_tag_by_name(b, SEARCH_HL_TAG, &ms, &me);
+        count++;
+        pos = me;
+    }
+}
+
+static void clear_all_search_highlights(void)
+{
+    if (search_hl_timeout != 0) {
+        g_source_remove(search_hl_timeout);
+        search_hl_timeout = 0;
+    }
+    gint pages = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook));
+    for (gint i = 0; i < pages; i++) {
+        GtkWidget *page = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app.notebook), i);
+        Doc *doc = g_object_get_data(G_OBJECT(page), "devedit-doc");
+        if (doc != NULL) clear_search_highlight(doc);
+    }
+}
+
+static gboolean search_hl_delayed(gpointer data)
+{
+    (void)data;
+    search_hl_timeout = 0;
+    if (app.search_bar != NULL && gtk_widget_get_visible(app.search_bar)) {
+        Doc *d = current_doc();
+        if (d != NULL) {
+            search_hl_in_delayed = TRUE;
+            search_apply_settings();
+            search_hl_in_delayed = FALSE;
+            clear_all_search_highlights();
+            highlight_search_matches(d);
+        }
+    }
+    return G_SOURCE_REMOVE;
+}
+
+static void schedule_search_highlight(void)
+{
+    if (search_hl_timeout != 0) g_source_remove(search_hl_timeout);
+    search_hl_timeout = g_timeout_add(250, search_hl_delayed, NULL);
+}
+
 static void search_apply_settings(void)
 {
     Doc *d = current_doc();
@@ -4607,6 +4699,7 @@ static void search_apply_settings(void)
     gtk_source_search_settings_set_search_text(d->sset,
         (needle != NULL && needle[0] != 0) ? needle : NULL);
     search_update_count();
+    if (!search_hl_in_delayed) schedule_search_highlight();
 }
 
 static void search_show(gboolean with_replace)
@@ -4630,6 +4723,7 @@ static void search_show(gboolean with_replace)
 static void search_hide(void)
 {
     if (app.search_bar != NULL) gtk_widget_hide(app.search_bar);
+    clear_all_search_highlights();
     Doc *d = current_doc();
     gint pages = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook));
     for (gint i = 0; i < pages; i++) {
