@@ -361,6 +361,18 @@ static int rename_noreplace(const char *old_path, const char *new_path)
  * different regular file may be replaced, but symlinks and special files
  * remain forbidden. A target that was absent at the start is always
  * protected by the no-replace install below. */
+static gboolean install_new_target(const char *tmp, const char *path, GError **error)
+{
+    if (rename_noreplace(tmp, path) == 0) return TRUE;
+    if (errno == EEXIST) {
+        g_set_error(error, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE,
+                    "File was created by another program: %s", path);
+        return FALSE;
+    }
+    set_errno_error(error, errno, "Cannot create new save target", path);
+    return FALSE;
+}
+
 static gboolean recheck_save_target(const SaveRequest *req, const struct stat *st,
                                     gboolean exists, gboolean backup_linked,
                                     GError **error)
@@ -572,8 +584,7 @@ static void save_thread(GTask *task, gpointer source, gpointer task_data,
             set_errno_error(&err, errno, "Cannot rename into place", req->path);
             goto fail;
         }
-    } else if (rename_noreplace(tmpl, req->path) != 0) {
-        set_errno_error(&err, errno, "Cannot create new save target", req->path);
+    } else if (!install_new_target(tmpl, req->path, &err)) {
         goto fail;
     }
     renamed = TRUE;
@@ -1150,6 +1161,7 @@ static gboolean t_save_target_identity(const char *dir)
 static gboolean t_new_save_target_no_replace(const char *dir)
 {
     const char *name = "new save target is installed without replacement";
+    g_autoptr(GError) error = NULL;
     gboolean ok = TRUE;
     g_autofree gchar *tmp = g_build_filename(dir, "new-save-temp.txt", NULL);
     g_autofree gchar *path = g_build_filename(dir, "new-save-target.txt", NULL);
@@ -1158,15 +1170,17 @@ static gboolean t_new_save_target_no_replace(const char *dir)
     CHECK(fixture_write(tmp, "ours\n", 5), "write temporary save file");
     CHECK(fixture_write(path, "theirs\n", 7), "create competing target");
     errno = 0;
-    CHECK(rename_noreplace(tmp, path) != 0 && errno == EEXIST,
-          "existing target is never replaced");
+    CHECK(!install_new_target(tmp, path, &error) &&
+          g_error_matches(error, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE),
+          "concurrent target creation is reported as external change");
+    g_clear_error(&error);
     CHECK(g_file_get_contents(path, &contents, &length, NULL),
           "read competing target");
     CHECK(g_strcmp0(contents, "theirs\n") == 0,
           "competing target contents remain unchanged");
     g_clear_pointer(&contents, g_free);
     g_unlink(path);
-    CHECK(rename_noreplace(tmp, path) == 0,
+    CHECK(install_new_target(tmp, path, &error),
           "new target is installed when destination is absent");
     CHECK(!g_file_test(tmp, G_FILE_TEST_EXISTS),
           "temporary path is removed after installation");
