@@ -420,6 +420,15 @@ static gboolean install_new_target(const char *tmp, const char *path, GError **e
     return FALSE;
 }
 
+/* Read-only Save As is an export, not an edit: keep the visible buffer
+ * byte-for-byte unchanged instead of applying save-time cleanup in place. */
+static gchar *prepare_save_text(const gchar *text, gboolean preserve_source,
+                                gboolean trim_trailing, gboolean final_newline)
+{
+    return preserve_source ? g_strdup(text) :
+        dev_document_transform_text(text, trim_trailing, final_newline);
+}
+
 static void save_thread(GTask *task, gpointer source, gpointer task_data,
                         GCancellable *cancellable)
 {
@@ -1231,6 +1240,21 @@ static gboolean t_overwrite_consent(const char *dir)
     return ok;
 }
 
+static gboolean t_readonly_save_as_preserves_source(const char *dir)
+{
+    (void)dir;
+    const char *name = "read-only Save As preserves source buffer text";
+    gboolean ok = TRUE;
+    const gchar *source = "keep trailing  ";
+    g_autofree gchar *exported = prepare_save_text(source, TRUE, TRUE, TRUE);
+    CHECK(g_strcmp0(exported, source) == 0,
+          "read-only export preserves trailing whitespace and final-newline state");
+    g_autofree gchar *normal = prepare_save_text(source, FALSE, TRUE, TRUE);
+    CHECK(g_strcmp0(normal, "keep\n") == 0,
+          "ordinary save still applies configured text cleanup");
+    return ok;
+}
+
 static int run_selftests(void)
 {
     g_autoptr(GError) e = NULL;
@@ -1245,7 +1269,7 @@ static int run_selftests(void)
         t_fifo, t_external, t_mixed, t_newfile, t_backup, t_paste_eol,
         t_bom16be, t_mtime_ok, t_transform, t_word_count, t_mode_special,
         t_save_target_identity, t_new_save_target_no_replace,
-        t_overwrite_consent
+        t_overwrite_consent, t_readonly_save_as_preserves_source
     };
     int passed = 0, failed = 0;
     for (gsize i = 0; i < G_N_ELEMENTS(tests); i++) {
@@ -2585,7 +2609,8 @@ static void start_save(Doc *d, const char *target, gboolean is_as,
     gtk_text_buffer_get_bounds(GTK_TEXT_BUFFER(d->buffer), &s, &e);
     gchar *text = gtk_text_buffer_get_text(GTK_TEXT_BUFFER(d->buffer), &s, &e, FALSE);
     /* Keep the visible buffer and the saved snapshot in sync. */
-    gchar *transformed = dev_document_transform_text(text, prefs.trim_trailing, prefs.final_newline);
+    gchar *transformed = prepare_save_text(text, d->read_only && is_as,
+                                             prefs.trim_trailing, prefs.final_newline);
     if (g_strcmp0(text, transformed) != 0) {
         GtkTextBuffer *buffer = GTK_TEXT_BUFFER(d->buffer);
         GtkTextIter cursor;
