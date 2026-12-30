@@ -406,7 +406,9 @@ static gboolean recheck_save_target(const SaveRequest *req, const struct stat *s
     if (req->check_mtime &&
         (stat_sec(&st2) != req->mtime_sec ||
          (guint64)st2.st_mtim.tv_nsec != req->mtime_nsec ||
-         (guint64)st2.st_size != req->fsize)) {
+         (guint64)st2.st_size != req->fsize ||
+         (st2.st_mode & 07777u) != (st->st_mode & 07777u) ||
+         st2.st_uid != st->st_uid || st2.st_gid != st->st_gid)) {
         g_set_error(error, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE,
                     "File was modified by another program: %s", req->path);
         return FALSE;
@@ -1193,6 +1195,30 @@ static gboolean t_save_target_identity(const char *dir)
     return ok;
 }
 
+static gboolean t_save_target_mode_race(const char *dir)
+{
+    const char *name = "save detects permission changes during write";
+    gboolean ok = TRUE;
+    g_autofree gchar *path = g_build_filename(dir, "mode-race.txt", NULL);
+    g_autoptr(GError) error = NULL;
+    struct stat initial = {0};
+    CHECK(fixture_write(path, "same\n", 5), "write mode-race fixture");
+    CHECK(g_stat(path, &initial) == 0, "stat initial mode");
+    SaveRequest req = {0};
+    req.path = path;
+    req.check_mtime = TRUE;
+    req.mtime_sec = stat_sec(&initial);
+    req.mtime_nsec = (guint64)initial.st_mtim.tv_nsec;
+    req.fsize = (guint64)initial.st_size;
+    CHECK(g_chmod(path, 0600) == 0, "change target permissions mid-save");
+    CHECK(!recheck_save_target(&req, &initial, TRUE, FALSE, &error),
+          "permission change is detected before replacement");
+    CHECK(g_error_matches(error, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE),
+          "permission change uses external-change error");
+    g_unlink(path);
+    return ok;
+}
+
 static gboolean t_new_save_target_no_replace(const char *dir)
 {
     const char *name = "new save target is installed without replacement";
@@ -1514,7 +1540,8 @@ static int run_selftests(void)
         t_mode0600, t_rodir, t_badutf8, t_nul, t_empty, t_oversize,
         t_fifo, t_external, t_mixed, t_newfile, t_backup, t_paste_eol,
         t_bom16be, t_mtime_ok, t_transform, t_word_count, t_mode_special,
-        t_save_target_identity, t_new_save_target_no_replace,
+        t_save_target_identity, t_save_target_mode_race,
+        t_new_save_target_no_replace,
         t_link_noreplace_fallback,
         t_overwrite_consent, t_readonly_save_as_preserves_source,
         t_mid_save_race, t_readonly_save_requires_new_target,
