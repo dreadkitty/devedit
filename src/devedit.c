@@ -1785,6 +1785,7 @@ struct _Doc {
     GtkWidget *tab_label;
     GtkWidget *breadcrumb;
     GtkWidget *page;
+    GtkWidget *hint;
     guint64 mtime_sec, mtime_nsec, fsize;
     guint32 mode;
     guint64 nlink;
@@ -1951,11 +1952,19 @@ static void on_modified_changed(GtkTextBuffer *b, gpointer data)
     if (current_doc() == d) refresh_ui();
 }
 
+static void update_doc_hint(Doc *d)
+{
+    if (d == NULL || d->hint == NULL || d->buffer == NULL) return;
+    gboolean empty = gtk_text_buffer_get_char_count(GTK_TEXT_BUFFER(d->buffer)) == 0;
+    gtk_widget_set_visible(d->hint, empty && !d->detached);
+}
+
 static void on_buffer_changed(GtkTextBuffer *b, gpointer data)
 {
     (void)b;
     Doc *d = data;
     d->edit_gen++;
+    update_doc_hint(d);
     if (current_doc() == d && app.search_bar != NULL &&
         gtk_widget_get_visible(app.search_bar))
         schedule_search_highlight();
@@ -2247,9 +2256,62 @@ static gchar *theme_css(void)
     g_string_append_printf(s,
         ".devedit-topbar { background-color: %s; border-bottom: 1px solid %s; padding: 5px 12px; }\n"
         ".devedit-brand { color: %s; font-size: 12pt; font-weight: 700; }\n"
-        ".devedit-topbar button { padding: 3px 9px; border-radius: 6px; }\n",
-        t->surface, t->border, t->accent);
+        ".devedit-topbar button { padding: 3px 9px; border-radius: 6px; }\n"
+        ".devedit-hint { color: %s; font-size: 12pt; }\n",
+        t->surface, t->border, t->accent, t->muted);
     return g_string_free(s, FALSE);
+}
+
+static void cairo_rounded_rect(cairo_t *cr, double x, double y,
+                               double w, double h, double r)
+{
+    cairo_new_sub_path(cr);
+    cairo_arc(cr, x + w - r, y + r, r, -G_PI_2, 0);
+    cairo_arc(cr, x + w - r, y + h - r, r, 0, G_PI_2);
+    cairo_arc(cr, x + r, y + h - r, r, G_PI_2, G_PI);
+    cairo_arc(cr, x + r, y + r, r, G_PI, G_PI + G_PI_2);
+    cairo_close_path(cr);
+}
+
+static void cairo_set_rgba(cairo_t *cr, const char *color)
+{
+    GdkRGBA rgba;
+    if (gdk_rgba_parse(&rgba, color))
+        cairo_set_source_rgba(cr, rgba.red, rgba.green, rgba.blue, rgba.alpha);
+}
+
+static void update_window_icon(void)
+{
+    if (app.window == NULL) return;
+    const ThemeDef *t = cur_theme();
+    cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 64, 64);
+    cairo_t *cr = cairo_create(surface);
+    cairo_rounded_rect(cr, 3, 3, 58, 58, 14);
+    cairo_set_rgba(cr, t->bg);
+    cairo_fill_preserve(cr);
+    cairo_set_rgba(cr, t->border);
+    cairo_set_line_width(cr, 2);
+    cairo_stroke(cr);
+    cairo_set_line_width(cr, 5);
+    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+    const double ys[] = { 21.5, 32.5, 43.5 };
+    const double x2s[] = { 49, 39, 45 };
+    const char *colors[] = { t->accent, t->muted, t->text };
+    for (guint i = 0; i < G_N_ELEMENTS(ys); i++) {
+        cairo_set_rgba(cr, colors[i]);
+        cairo_move_to(cr, 15, ys[i]);
+        cairo_line_to(cr, x2s[i], ys[i]);
+        cairo_stroke(cr);
+    }
+    cairo_destroy(cr);
+    GdkPixbuf *pix = gdk_pixbuf_get_from_surface(surface, 0, 0, 64, 64);
+    cairo_surface_destroy(surface);
+    if (pix != NULL) {
+        gtk_window_set_icon(GTK_WINDOW(app.window), pix);
+        g_object_unref(pix);
+    } else {
+        gtk_window_set_icon_name(GTK_WINDOW(app.window), "accessories-text-editor");
+    }
 }
 
 static void apply_doc_theme(Doc *d)
@@ -2280,6 +2342,7 @@ static void apply_theme(void)
         Doc *d = g_object_get_data(G_OBJECT(page), "devedit-doc");
         if (d != NULL && !d->detached) apply_doc_theme(d);
     }
+    update_window_icon();
 }
 
 static void rebuild_font_css(void)
@@ -2364,7 +2427,14 @@ static Doc *doc_new(const char *path, const char *label)
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
                                    GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
     gtk_container_add(GTK_CONTAINER(scroll), d->view);
-    gtk_box_pack_start(GTK_BOX(d->page), scroll, TRUE, TRUE, 0);
+    GtkWidget *overlay = gtk_overlay_new();
+    gtk_container_add(GTK_CONTAINER(overlay), scroll);
+    d->hint = gtk_label_new("Start typing\u2026\n\nCtrl+O  open a file    Ctrl+P  go to file");
+    devedit_appearance_add_class(d->hint, "devedit-hint");
+    gtk_label_set_justify(GTK_LABEL(d->hint), GTK_JUSTIFY_CENTER);
+    gtk_widget_set_sensitive(d->hint, FALSE);
+    gtk_overlay_add_overlay(GTK_OVERLAY(overlay), d->hint);
+    gtk_box_pack_start(GTK_BOX(d->page), overlay, TRUE, TRUE, 0);
     apply_view_prefs(d);
     apply_doc_theme(d);
     g_signal_connect(d->buffer, "modified-changed",
@@ -2438,6 +2508,7 @@ static void add_doc_page(Doc *d)
     gtk_notebook_set_current_page(GTK_NOTEBOOK(app.notebook), idx);
     update_tab_label(d);
     gtk_widget_grab_focus(d->view);
+    update_doc_hint(d);
     update_open_paths();
 }
 
@@ -5867,8 +5938,9 @@ static void build_ui(void)
         saving_docs = g_ptr_array_new_with_free_func((GDestroyNotify)doc_unref);
     app.window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_default_size(GTK_WINDOW(app.window), prefs.win_w, prefs.win_h);
+    gtk_widget_set_size_request(app.window, 520, 360);
     gtk_window_set_title(GTK_WINDOW(app.window), "DevEdit");
-    gtk_window_set_icon_name(GTK_WINDOW(app.window), "accessories-text-editor");
+    update_window_icon();
     app.accel = gtk_accel_group_new();
     gtk_window_add_accel_group(GTK_WINDOW(app.window), app.accel);
     app.font_css = gtk_css_provider_new();
