@@ -121,19 +121,16 @@ static void search_text(const gchar *path, const gchar *text, gsize length,
             matched = haystack != NULL && strstr(haystack, needle) != NULL;
         }
         if (matched) {
+            if (results->matches->len >= SEARCH_MAX_RESULTS) {
+                results->truncated = TRUE;
+                return;
+            }
             SearchMatch *match = g_new0(SearchMatch, 1);
             match->path = g_strdup(path);
             match->line = line_number;
             g_strstrip(line_text);
             match->preview = g_utf8_substring(line_text, 0,
                 MIN((glong)180, g_utf8_strlen(line_text, -1)));
-            if (results->matches->len >= SEARCH_MAX_RESULTS) {
-                g_free(match->path);
-                g_free(match->preview);
-                g_free(match);
-                results->truncated = TRUE;
-                return;
-            }
             g_ptr_array_add(results->matches, match);
         }
         if (next == NULL) break;
