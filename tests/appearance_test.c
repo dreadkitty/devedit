@@ -33,6 +33,10 @@ static void test_append_css(void)
     CHECK(strstr(css->str, ".devedit-status") != NULL, "status rules present");
     CHECK(strstr(css->str, ".devedit-status .devedit-status-control:hover") != NULL,
           "interactive status controls have hover feedback");
+    CHECK(strstr(css->str, ".devedit-activity button:focus") != NULL,
+          "activity controls have visible keyboard focus");
+    CHECK(strstr(css->str, ".devedit-tabs tab:focus") != NULL,
+          "editor tabs have visible keyboard focus");
     CHECK(strstr(css->str, ".devedit-breadcrumb") != NULL, "breadcrumb rules present");
     CHECK(strstr(css->str, "#111111") != NULL, "background color applied");
     CHECK(strstr(css->str, "#222222") != NULL, "surface color applied");
