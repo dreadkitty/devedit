@@ -33,6 +33,8 @@ zero failures. If a display is available, `./build/devedit` launches the GUI.
 - [ ] Open two or more files; switch tabs and use split view.
 - [ ] Check syntax highlighting, line numbers, current-line highlight, and
       right-margin toggles.
+- [ ] On a fresh profile, confirm word wrap is enabled by default; turn it off,
+      restart, and confirm the explicit off preference is preserved.
 - [ ] Try Find, Find/Replace, Quick Open (Ctrl+P), and the command palette
       (Ctrl+Shift+P).
 - [ ] Exercise word completion (Ctrl+Space), word-wise movement/deletion, and
