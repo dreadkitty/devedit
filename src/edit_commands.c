@@ -302,3 +302,231 @@ gboolean dev_edit_trim_trailing(GtkTextBuffer *buffer)
     gtk_text_buffer_end_user_action(buffer);
     return changed;
 }
+
+static gchar *title_case_text(const gchar *text)
+{
+    GString *out = g_string_new(NULL);
+    gboolean word_start = TRUE;
+    const gchar *p = text;
+    while (*p != '\0') {
+        gunichar c = g_utf8_get_char(p);
+        if (g_unichar_isalpha(c)) {
+            g_string_append_unichar(out,
+                word_start ? g_unichar_totitle(c) : g_unichar_tolower(c));
+            word_start = FALSE;
+        } else {
+            g_string_append_unichar(out, c);
+            word_start = TRUE;
+        }
+        p = g_utf8_next_char(p);
+    }
+    return g_string_free(out, FALSE);
+}
+
+gboolean dev_edit_change_case(GtkTextBuffer *buffer, DevEditCaseMode mode)
+{
+    g_return_val_if_fail(GTK_IS_TEXT_BUFFER(buffer), FALSE);
+    GtkTextIter s, e;
+    if (!gtk_text_buffer_get_selection_bounds(buffer, &s, &e)) {
+        gtk_text_buffer_get_iter_at_mark(buffer, &s,
+                                         gtk_text_buffer_get_insert(buffer));
+        if (!gtk_text_iter_inside_word(&s)) return FALSE;
+        e = s;
+        gtk_text_iter_backward_word_start(&s);
+        gtk_text_iter_forward_word_end(&e);
+    }
+    g_autofree gchar *text = gtk_text_buffer_get_text(buffer, &s, &e, TRUE);
+    g_autofree gchar *converted = NULL;
+    if (mode == DEV_EDIT_CASE_UPPER) converted = g_utf8_strup(text, -1);
+    else if (mode == DEV_EDIT_CASE_LOWER) converted = g_utf8_strdown(text, -1);
+    else converted = title_case_text(text);
+    if (converted == NULL || g_strcmp0(text, converted) == 0) return FALSE;
+    gint start_off = gtk_text_iter_get_offset(&s);
+    gint chars = (gint)g_utf8_strlen(converted, -1);
+    gtk_text_buffer_begin_user_action(buffer);
+    gtk_text_buffer_delete(buffer, &s, &e);
+    gtk_text_buffer_insert(buffer, &s, converted, -1);
+    gtk_text_buffer_end_user_action(buffer);
+    GtkTextIter ns, ne;
+    gtk_text_buffer_get_iter_at_offset(buffer, &ns, start_off);
+    gtk_text_buffer_get_iter_at_offset(buffer, &ne, start_off + chars);
+    gtk_text_buffer_select_range(buffer, &ns, &ne);
+    return TRUE;
+}
+
+static gint compare_lines(gconstpointer a, gconstpointer b)
+{
+    return g_utf8_collate(*(const gchar *const *)a, *(const gchar *const *)b);
+}
+
+gboolean dev_edit_sort_lines(GtkTextBuffer *buffer)
+{
+    g_return_val_if_fail(GTK_IS_TEXT_BUFFER(buffer), FALSE);
+    GtkTextIter s, e;
+    gboolean selected = gtk_text_buffer_get_selection_bounds(buffer, &s, &e);
+    gint first, last;
+    if (selected) {
+        selected_lines(buffer, &first, &last);
+    } else {
+        first = 0;
+        last = gtk_text_buffer_get_line_count(buffer) - 1;
+    }
+    if (last <= first) return FALSE;
+    GtkTextIter start, end;
+    gtk_text_buffer_get_iter_at_line(buffer, &start, first);
+    gtk_text_buffer_get_iter_at_line(buffer, &end, last);
+    line_end(&end);
+    g_autofree gchar *text = gtk_text_buffer_get_text(buffer, &start, &end, TRUE);
+    gsize text_len = strlen(text);
+    gboolean trailing_nl = text_len > 0 && text[text_len - 1] == '\n';
+    if (trailing_nl) text[--text_len] = '\0';
+    g_autoptr(GPtrArray) lines = g_ptr_array_new_with_free_func(g_free);
+    const gchar *line = text;
+    for (;;) {
+        const gchar *nl = strchr(line, '\n');
+        if (nl == NULL) {
+            g_ptr_array_add(lines, g_strdup(line));
+            break;
+        }
+        g_ptr_array_add(lines, g_strndup(line, (gsize)(nl - line)));
+        line = nl + 1;
+    }
+    if (lines->len < 2) return FALSE;
+    g_ptr_array_sort(lines, compare_lines);
+    GString *sorted = g_string_new(NULL);
+    for (guint i = 0; i < lines->len; i++) {
+        if (i > 0) g_string_append_c(sorted, '\n');
+        g_string_append(sorted, g_ptr_array_index(lines, i));
+    }
+    if (trailing_nl) g_string_append_c(sorted, '\n');
+    gtk_text_buffer_begin_user_action(buffer);
+    gtk_text_buffer_delete(buffer, &start, &end);
+    gtk_text_buffer_insert(buffer, &start, sorted->str, -1);
+    gtk_text_buffer_end_user_action(buffer);
+    g_string_free(sorted, TRUE);
+    GtkTextIter cursor;
+    gtk_text_buffer_get_iter_at_line(buffer, &cursor, first);
+    gtk_text_buffer_place_cursor(buffer, &cursor);
+    return TRUE;
+}
+
+gboolean dev_edit_kill_line_backward(GtkTextBuffer *buffer)
+{
+    g_return_val_if_fail(GTK_IS_TEXT_BUFFER(buffer), FALSE);
+    GtkTextIter cursor, start;
+    gtk_text_buffer_get_iter_at_mark(buffer, &cursor,
+                                     gtk_text_buffer_get_insert(buffer));
+    start = cursor;
+    gtk_text_buffer_get_iter_at_line(buffer, &start,
+                                     gtk_text_iter_get_line(&cursor));
+    if (gtk_text_iter_equal(&cursor, &start)) {
+        if (gtk_text_iter_is_start(&cursor)) return FALSE;
+        start = cursor;
+        gtk_text_iter_backward_char(&start);
+    }
+    gtk_text_buffer_begin_user_action(buffer);
+    gtk_text_buffer_delete(buffer, &start, &cursor);
+    gtk_text_buffer_end_user_action(buffer);
+    return TRUE;
+}
+
+static gboolean is_open_bracket(gunichar c)
+{
+    return c == '(' || c == '[' || c == '{';
+}
+
+static gboolean is_close_bracket(gunichar c)
+{
+    return c == ')' || c == ']' || c == '}';
+}
+
+typedef struct {
+    gunichar ch;
+    gint pos;
+} BracketMark;
+
+gboolean dev_edit_find_matching_bracket(GtkTextBuffer *buffer, GtkTextIter *match)
+{
+    g_return_val_if_fail(GTK_IS_TEXT_BUFFER(buffer) && match != NULL, FALSE);
+    GtkTextIter cursor, target;
+    gtk_text_buffer_get_iter_at_mark(buffer, &cursor,
+                                     gtk_text_buffer_get_insert(buffer));
+    target = cursor;
+    gunichar tc = gtk_text_iter_get_char(&target);
+    if (!is_open_bracket(tc) && !is_close_bracket(tc)) {
+        if (gtk_text_iter_is_start(&cursor)) return FALSE;
+        target = cursor;
+        gtk_text_iter_backward_char(&target);
+        tc = gtk_text_iter_get_char(&target);
+        if (!is_open_bracket(tc) && !is_close_bracket(tc)) return FALSE;
+    }
+    gint target_off = gtk_text_iter_get_offset(&target);
+    gboolean target_is_open = is_open_bracket(tc);
+
+    GtkTextIter s, e;
+    gtk_text_buffer_get_bounds(buffer, &s, &e);
+    g_autofree gchar *text = gtk_text_buffer_get_text(buffer, &s, &e, TRUE);
+
+    GArray *stack = g_array_new(FALSE, FALSE, sizeof(BracketMark));
+    gunichar quote = 0;
+    gboolean escape = FALSE, line_comment = FALSE, block_comment = FALSE;
+    gboolean found = FALSE;
+    gint match_off = -1;
+    const gchar *p = text;
+    gint i = 0;
+    while (*p != '\0' && !found) {
+        gunichar ch = g_utf8_get_char(p);
+        const gchar *np = g_utf8_next_char(p);
+        gunichar next = *np != '\0' ? g_utf8_get_char(np) : 0;
+        if (quote != 0) {
+            if (escape) escape = FALSE;
+            else if (ch == '\\') escape = TRUE;
+            else if (ch == quote) quote = 0;
+        } else if (line_comment) {
+            if (ch == '\n') line_comment = FALSE;
+        } else if (block_comment) {
+            if (ch == '*' && next == '/') {
+                block_comment = FALSE;
+                p = g_utf8_next_char(np);
+                i += 2;
+                continue;
+            }
+        } else if (ch == '/' && next == '/') {
+            line_comment = TRUE;
+            p = g_utf8_next_char(np);
+            i += 2;
+            continue;
+        } else if (ch == '/' && next == '*') {
+            block_comment = TRUE;
+            p = g_utf8_next_char(np);
+            i += 2;
+            continue;
+        } else if (ch == '"' || ch == '\'') {
+            quote = ch;
+        } else if (is_open_bracket(ch)) {
+            BracketMark mark = { ch, i };
+            g_array_append_val(stack, mark);
+        } else if (is_close_bracket(ch)) {
+            if (stack->len == 0) {
+                if (i == target_off) break;
+            } else {
+                BracketMark top = g_array_index(stack, BracketMark, stack->len - 1);
+                if (closing_pair(top.ch) != (gchar)ch) break;
+                g_array_remove_index(stack, stack->len - 1);
+                if (!target_is_open && i == target_off) {
+                    match_off = top.pos;
+                    found = TRUE;
+                } else if (target_is_open && top.pos == target_off) {
+                    match_off = i;
+                    found = TRUE;
+                }
+            }
+        }
+        p = g_utf8_next_char(p);
+        i++;
+    }
+    g_array_free(stack, TRUE);
+    if (!found) return FALSE;
+    gtk_text_buffer_get_iter_at_offset(buffer, match, match_off);
+    return TRUE;
+}

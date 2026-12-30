@@ -1,5 +1,7 @@
 #include <gtk/gtk.h>
 
+#include <string.h>
+
 #include "edit_commands.h"
 
 static gint failures = 0;
@@ -156,6 +158,138 @@ static void test_delete_lines(void)
     g_object_unref(b);
 }
 
+static void place_cursor_offset(GtkTextBuffer *b, gint offset)
+{
+    GtkTextIter it;
+    gtk_text_buffer_get_iter_at_offset(b, &it, offset);
+    gtk_text_buffer_place_cursor(b, &it);
+}
+
+static void test_change_case(void)
+{
+    GtkTextBuffer *b = make_buffer("hello world");
+    select_lines(b, 0, 0);
+    CHECK(dev_edit_change_case(b, DEV_EDIT_CASE_UPPER), "uppercase returns TRUE");
+    expect_text(b, "HELLO WORLD", "uppercase selection");
+    g_object_unref(b);
+
+    b = make_buffer("HeLLo");
+    select_lines(b, 0, 0);
+    CHECK(dev_edit_change_case(b, DEV_EDIT_CASE_LOWER), "lowercase returns TRUE");
+    expect_text(b, "hello", "lowercase selection");
+    g_object_unref(b);
+
+    b = make_buffer("hello world foo");
+    select_lines(b, 0, 0);
+    CHECK(dev_edit_change_case(b, DEV_EDIT_CASE_TITLE), "title returns TRUE");
+    expect_text(b, "Hello World Foo", "title case selection");
+    g_object_unref(b);
+
+    b = make_buffer("say hello!");
+    place_cursor(b, 0, 6);
+    CHECK(dev_edit_change_case(b, DEV_EDIT_CASE_UPPER), "uppercase word returns TRUE");
+    expect_text(b, "say HELLO!", "uppercase current word only");
+    g_object_unref(b);
+}
+
+static void test_sort_lines(void)
+{
+    GtkTextBuffer *b = make_buffer("banana\napple\ncherry");
+    CHECK(dev_edit_sort_lines(b), "sort whole buffer returns TRUE");
+    expect_text(b, "apple\nbanana\ncherry", "sort whole buffer");
+    g_object_unref(b);
+
+    b = make_buffer("delta\ncharlie\nalpha\nbravo\nomega");
+    select_lines(b, 1, 3);
+    CHECK(dev_edit_sort_lines(b), "sort selection returns TRUE");
+    expect_text(b, "delta\nalpha\nbravo\ncharlie\nomega", "sort selection only");
+    g_object_unref(b);
+
+    b = make_buffer("banana\napple\n");
+    CHECK(dev_edit_sort_lines(b), "sort with trailing newline returns TRUE");
+    expect_text(b, "apple\nbanana\n", "sort keeps trailing newline");
+    g_object_unref(b);
+
+    b = make_buffer("only");
+    CHECK(!dev_edit_sort_lines(b), "sort single line returns FALSE");
+    expect_text(b, "only", "sort single line is a no-op");
+    g_object_unref(b);
+}
+
+static void test_kill_line_backward(void)
+{
+    GtkTextBuffer *b = make_buffer("abc\ndef");
+    place_cursor(b, 1, 3);
+    CHECK(dev_edit_kill_line_backward(b), "kill backward returns TRUE");
+    expect_text(b, "abc\n", "kill to start of line");
+    g_object_unref(b);
+
+    b = make_buffer("abc\ndef");
+    place_cursor(b, 1, 0);
+    CHECK(dev_edit_kill_line_backward(b), "kill backward at line start returns TRUE");
+    expect_text(b, "abcdef", "kill backward at line start joins lines");
+    g_object_unref(b);
+
+    b = make_buffer("abc");
+    place_cursor(b, 0, 0);
+    CHECK(!dev_edit_kill_line_backward(b), "kill backward at buffer start returns FALSE");
+    expect_text(b, "abc", "kill backward at buffer start is a no-op");
+    g_object_unref(b);
+}
+
+static void test_match_bracket(void)
+{
+    const char *text = "f(a + (b * c))";
+    GtkTextBuffer *b = make_buffer(text);
+    gint outer_open = (gint)(strchr(text, '(') - text);
+    gint inner_open = (gint)(strchr(text + outer_open + 1, '(') - text);
+    gint last_close = (gint)(strrchr(text, ')') - text);
+    gint inner_close = (gint)(strchr(text + inner_open + 1, ')') - text);
+    GtkTextIter m;
+
+    place_cursor_offset(b, outer_open);
+    CHECK(dev_edit_find_matching_bracket(b, &m), "match outer open");
+    CHECK(gtk_text_iter_get_offset(&m) == last_close, "outer open matches last close");
+
+    place_cursor_offset(b, inner_open);
+    CHECK(dev_edit_find_matching_bracket(b, &m), "match inner open");
+    CHECK(gtk_text_iter_get_offset(&m) == inner_close, "inner open matches inner close");
+
+    place_cursor_offset(b, last_close);
+    CHECK(dev_edit_find_matching_bracket(b, &m), "match close bracket");
+    CHECK(gtk_text_iter_get_offset(&m) == outer_open, "close matches outer open");
+    g_object_unref(b);
+
+    const char *strtext = "x(\"(ignored\") + (real)";
+    b = make_buffer(strtext);
+    gint real_open = (gint)(strrchr(strtext, '(') - strtext);
+    gint real_close = (gint)(strrchr(strtext, ')') - strtext);
+    place_cursor_offset(b, real_open);
+    CHECK(dev_edit_find_matching_bracket(b, &m), "match with string present");
+    CHECK(gtk_text_iter_get_offset(&m) == real_close, "string brackets ignored");
+    g_object_unref(b);
+
+    const char *ctext = "// ( ignored\nz(q)";
+    b = make_buffer(ctext);
+    gint q_open = (gint)(strrchr(ctext, '(') - ctext);
+    gint q_close = (gint)(strrchr(ctext, ')') - ctext);
+    place_cursor_offset(b, q_open);
+    CHECK(dev_edit_find_matching_bracket(b, &m), "match with comment present");
+    CHECK(gtk_text_iter_get_offset(&m) == q_close, "comment brackets ignored");
+    g_object_unref(b);
+
+    b = make_buffer("f(a)");
+    place_cursor_offset(b, 2);
+    CHECK(dev_edit_find_matching_bracket(b, &m), "match bracket before cursor");
+    CHECK(gtk_text_iter_get_offset(&m) == 3, "bracket before cursor match");
+    g_object_unref(b);
+
+    b = make_buffer("(a]");
+    place_cursor_offset(b, 0);
+    CHECK(!dev_edit_find_matching_bracket(b, &m), "mismatched brackets return FALSE");
+    g_object_unref(b);
+}
+
 int main(int argc, char **argv)
 {
     if (!gtk_init_check(&argc, &argv)) return 77;
@@ -164,6 +298,10 @@ int main(int argc, char **argv)
     test_trim_trailing();
     test_move_lines();
     test_delete_lines();
+    test_change_case();
+    test_sort_lines();
+    test_kill_line_backward();
+    test_match_bracket();
     if (failures == 0) g_print("edit-commands: all tests passed\n");
     return failures == 0 ? 0 : 1;
 }

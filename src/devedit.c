@@ -1289,6 +1289,11 @@ static void cmd_delete_line(Doc *d);
 static void cmd_kill_line(Doc *d);
 static void cmd_join_lines(Doc *d);
 static void cmd_trim_trailing(Doc *d);
+static void cmd_change_case(Doc *d, DevEditCaseMode mode);
+static void cmd_sort_lines(Doc *d);
+static void cmd_kill_backward(Doc *d);
+static void cmd_match_bracket(Doc *d);
+static void cmd_toggle_readonly(Doc *d);
 static void cmd_open_line(Doc *d, gboolean above);
 static void cmd_search_word_at_cursor(void);
 static void on_theme_selected(GtkCheckMenuItem *item, gpointer data);
@@ -1735,6 +1740,8 @@ static Doc *doc_new(const char *path, const char *label)
 }
 
 static void on_tab_close_clicked(GtkButton *btn, gpointer data);
+static void close_request(Doc *d);
+static gboolean on_tab_button_press(GtkWidget *w, GdkEventButton *ev, gpointer data);
 
 static void add_doc_page(Doc *d)
 {
@@ -1747,7 +1754,12 @@ static void add_doc_page(Doc *d)
     gtk_box_pack_start(GTK_BOX(box), d->tab_label, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box), btn, FALSE, FALSE, 0);
     gtk_widget_show_all(box);
-    gint idx = gtk_notebook_append_page(GTK_NOTEBOOK(app.notebook), d->page, box);
+    GtkWidget *tab_event = gtk_event_box_new();
+    gtk_container_add(GTK_CONTAINER(tab_event), box);
+    g_signal_connect(tab_event, "button-press-event",
+                     G_CALLBACK(on_tab_button_press), d);
+    gtk_widget_show_all(tab_event);
+    gint idx = gtk_notebook_append_page(GTK_NOTEBOOK(app.notebook), d->page, tab_event);
     gtk_notebook_set_tab_reorderable(GTK_NOTEBOOK(app.notebook), d->page, TRUE);
     g_object_set_data_full(G_OBJECT(d->page), "devedit-doc", d,
                            (GDestroyNotify)doc_unref);
@@ -1843,7 +1855,8 @@ static void refresh_ui(void)
         ? g_strdup_printf("Spaces: %u", prefs.tab_width) : g_strdup_printf("Tab: %u", prefs.tab_width);
     gtk_label_set_text(GTK_LABEL(app.indent_label), indent);
     gtk_label_set_text(GTK_LABEL(app.ins_label),
-        gtk_text_view_get_overwrite(GTK_TEXT_VIEW(d->view)) ? "OVR" : "INS");
+        !gtk_text_view_get_editable(GTK_TEXT_VIEW(d->view)) ? "RO" :
+        (gtk_text_view_get_overwrite(GTK_TEXT_VIEW(d->view)) ? "OVR" : "INS"));
     GtkSourceLanguage *lang = gtk_source_buffer_get_language(d->buffer);
     gtk_label_set_text(GTK_LABEL(app.lang_label),
         lang != NULL ? gtk_source_language_get_name(lang) : "Plain Text");
@@ -2333,6 +2346,69 @@ static void on_tab_close_clicked(GtkButton *btn, gpointer data)
 {
     (void)btn;
     close_request(data);
+}
+
+static void close_other_tabs(Doc *keep)
+{
+    GList *docs = NULL;
+    gint n = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook));
+    for (gint i = 0; i < n; i++) {
+        GtkWidget *page = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app.notebook), i);
+        Doc *d = g_object_get_data(G_OBJECT(page), "devedit-doc");
+        if (d != NULL && d != keep)
+            docs = g_list_append(docs, doc_ref(d));
+    }
+    for (GList *l = docs; l != NULL; l = l->next) {
+        Doc *d = l->data;
+        if (!d->detached) close_request(d);
+        doc_unref(d);
+    }
+    g_list_free(docs);
+}
+
+static void on_tab_menu_close(GtkMenuItem *item, gpointer data)
+{
+    (void)data;
+    Doc *d = g_object_get_data(G_OBJECT(item), "tab-doc");
+    if (d != NULL) close_request(d);
+}
+
+static void on_tab_menu_close_others(GtkMenuItem *item, gpointer data)
+{
+    (void)item;
+    close_other_tabs(data);
+}
+
+static void on_tab_menu_close_all(GtkMenuItem *item, gpointer data)
+{
+    (void)item; (void)data;
+    close_other_tabs(NULL);
+}
+
+static gboolean on_tab_button_press(GtkWidget *w, GdkEventButton *ev, gpointer data)
+{
+    (void)w;
+    Doc *d = data;
+    if (ev->button == 2) {
+        close_request(d);
+        return TRUE;
+    }
+    if (ev->button != 3) return FALSE;
+    GtkWidget *menu = gtk_menu_new();
+    GtkWidget *item = gtk_menu_item_new_with_label("Close");
+    g_object_set_data(G_OBJECT(item), "tab-doc", d);
+    g_signal_connect(item, "activate", G_CALLBACK(on_tab_menu_close), NULL);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+    item = gtk_menu_item_new_with_label("Close Other Tabs");
+    g_signal_connect(item, "activate", G_CALLBACK(on_tab_menu_close_others), d);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+    item = gtk_menu_item_new_with_label("Close All Tabs");
+    g_signal_connect(item, "activate", G_CALLBACK(on_tab_menu_close_all), NULL);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+    g_signal_connect_swapped(menu, "deactivate", G_CALLBACK(gtk_widget_destroy), menu);
+    gtk_widget_show_all(menu);
+    gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)ev);
+    return TRUE;
 }
 
 typedef struct {
@@ -2992,6 +3068,41 @@ static void cmd_join_lines(Doc *d)
 static void cmd_trim_trailing(Doc *d)
 {
     if (!d->io_busy) dev_edit_trim_trailing(GTK_TEXT_BUFFER(d->buffer));
+}
+
+static void cmd_change_case(Doc *d, DevEditCaseMode mode)
+{
+    if (!d->io_busy) dev_edit_change_case(GTK_TEXT_BUFFER(d->buffer), mode);
+}
+
+static void cmd_sort_lines(Doc *d)
+{
+    if (!d->io_busy) dev_edit_sort_lines(GTK_TEXT_BUFFER(d->buffer));
+}
+
+static void cmd_kill_backward(Doc *d)
+{
+    if (!d->io_busy) dev_edit_kill_line_backward(GTK_TEXT_BUFFER(d->buffer));
+}
+
+static void cmd_match_bracket(Doc *d)
+{
+    if (d->io_busy) return;
+    GtkTextIter match;
+    if (dev_edit_find_matching_bracket(GTK_TEXT_BUFFER(d->buffer), &match)) {
+        gtk_text_buffer_place_cursor(GTK_TEXT_BUFFER(d->buffer), &match);
+        gtk_text_view_scroll_to_mark(GTK_TEXT_VIEW(d->view),
+            gtk_text_buffer_get_insert(GTK_TEXT_BUFFER(d->buffer)),
+            0.25, FALSE, 0.0, 0.0);
+    }
+}
+
+static void cmd_toggle_readonly(Doc *d)
+{
+    if (d->io_busy || d->view == NULL) return;
+    gtk_text_view_set_editable(GTK_TEXT_VIEW(d->view),
+        !gtk_text_view_get_editable(GTK_TEXT_VIEW(d->view)));
+    refresh_ui();
 }
 
 static void cmd_open_line(Doc *d, gboolean above)
@@ -3664,6 +3775,13 @@ static void p_kill_line(void)  { Doc *d = current_doc(); if (d) cmd_kill_line(d)
 static void p_join_lines(void) { Doc *d = current_doc(); if (d) cmd_join_lines(d); }
 static void p_trim_trailing(void){ Doc *d = current_doc(); if (d) cmd_trim_trailing(d); }
 static void p_fullscreen(void) { on_fullscreen(NULL, NULL); }
+static void p_upper(void)   { Doc *d = current_doc(); if (d) cmd_change_case(d, DEV_EDIT_CASE_UPPER); }
+static void p_lower(void)   { Doc *d = current_doc(); if (d) cmd_change_case(d, DEV_EDIT_CASE_LOWER); }
+static void p_title(void)   { Doc *d = current_doc(); if (d) cmd_change_case(d, DEV_EDIT_CASE_TITLE); }
+static void p_sort(void)    { Doc *d = current_doc(); if (d) cmd_sort_lines(d); }
+static void p_kill_back(void){ Doc *d = current_doc(); if (d) cmd_kill_backward(d); }
+static void p_match(void)   { Doc *d = current_doc(); if (d) cmd_match_bracket(d); }
+static void p_readonly(void){ Doc *d = current_doc(); if (d) cmd_toggle_readonly(d); }
 static void p_open_above(void) { Doc *d = current_doc(); if (d) cmd_open_line(d, TRUE); }
 static void p_open_below(void) { Doc *d = current_doc(); if (d) cmd_open_line(d, FALSE); }
 static void p_up(void)         { Doc *d = current_doc(); if (d) cmd_move_line(d, -1); }
@@ -3709,6 +3827,12 @@ static const PaletteCmd palette_cmds[] = {
     { "Kill Line to End",    "Edit",   "Ctrl+K", p_kill_line },
     { "Join Lines",          "Edit",   "Ctrl+J", p_join_lines },
     { "Trim Trailing Whitespace", "Edit", "", p_trim_trailing },
+    { "Convert to UPPERCASE", "Edit", "", p_upper },
+    { "Convert to lowercase", "Edit", "", p_lower },
+    { "Convert to Title Case", "Edit", "", p_title },
+    { "Sort Lines", "Edit", "", p_sort },
+    { "Kill Line to Start", "Edit", "", p_kill_back },
+    { "Go to Matching Bracket", "Edit", "", p_match },
     { "Insert Line Above",   "Edit",   "Ctrl+Shift+Enter", p_open_above },
     { "Insert Line Below",   "Edit",   "Ctrl+Enter",   p_open_below },
     { "Move Line Up",        "Edit",   "Alt+Up",       p_up },
@@ -3729,6 +3853,7 @@ static const PaletteCmd palette_cmds[] = {
     { "Zoom Out",            "View",   "Ctrl+-",       p_zoom_out },
     { "Reset Zoom",          "View",   "Ctrl+0",       p_zoom_rst },
     { "Toggle Fullscreen",   "View",   "F11",          p_fullscreen },
+    { "Toggle Read-Only",    "View",   "",             p_readonly },
     { "Preferences",         "View",   "",             p_prefs },
     { "Keyboard Shortcuts",  "Help",   "F1",           p_shortcuts },
     { "About DevEdit",       "Help",   "",             p_about },
@@ -3985,6 +4110,13 @@ static void cb_delete_line(GtkWidget *w, gpointer d){ (void)w; (void)d; Doc *doc
 static void cb_kill_line(GtkWidget *w, gpointer d)  { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_kill_line(doc); }
 static void cb_join_lines(GtkWidget *w, gpointer d) { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_join_lines(doc); }
 static void cb_trim_trailing(GtkWidget *w, gpointer d){ (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_trim_trailing(doc); }
+static void cb_upper(GtkWidget *w, gpointer d)        { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_change_case(doc, DEV_EDIT_CASE_UPPER); }
+static void cb_lower(GtkWidget *w, gpointer d)        { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_change_case(doc, DEV_EDIT_CASE_LOWER); }
+static void cb_title(GtkWidget *w, gpointer d)        { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_change_case(doc, DEV_EDIT_CASE_TITLE); }
+static void cb_sort_lines(GtkWidget *w, gpointer d)   { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_sort_lines(doc); }
+static void cb_kill_backward(GtkWidget *w, gpointer d){ (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_kill_backward(doc); }
+static void cb_match_bracket(GtkWidget *w, gpointer d){ (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_match_bracket(doc); }
+static void cb_readonly(GtkWidget *w, gpointer d)     { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_toggle_readonly(doc); }
 static void cb_open_above(GtkWidget *w, gpointer d) { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_open_line(doc, TRUE); }
 static void cb_open_below(GtkWidget *w, gpointer d) { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_open_line(doc, FALSE); }
 static void cb_move_up(GtkWidget *w, gpointer d)    { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_move_line(doc, -1); }
@@ -4456,6 +4588,12 @@ static void build_ui(void)
                   G_CALLBACK(cb_join_lines), NULL);
     add_menu_item(edit_menu, "_Trim Trailing Whitespace", 0, 0,
                   G_CALLBACK(cb_trim_trailing), NULL);
+    add_menu_item(edit_menu, "Convert to _UPPERCASE", 0, 0, G_CALLBACK(cb_upper), NULL);
+    add_menu_item(edit_menu, "Convert to _lowercase", 0, 0, G_CALLBACK(cb_lower), NULL);
+    add_menu_item(edit_menu, "Convert to _Title Case", 0, 0, G_CALLBACK(cb_title), NULL);
+    add_menu_item(edit_menu, "Sort _Lines", 0, 0, G_CALLBACK(cb_sort_lines), NULL);
+    add_menu_item(edit_menu, "Kill Line to _Start", 0, 0, G_CALLBACK(cb_kill_backward), NULL);
+    add_menu_item(edit_menu, "Go to Matching _Bracket", 0, 0, G_CALLBACK(cb_match_bracket), NULL);
     add_menu_item(edit_menu, "Insert Line _Above", GDK_KEY_Return,
                   GDK_CONTROL_MASK | GDK_SHIFT_MASK, G_CALLBACK(cb_open_above), NULL);
     add_menu_item(edit_menu, "Insert Line _Below", GDK_KEY_Return,
@@ -4536,6 +4674,8 @@ static void build_ui(void)
                   G_CALLBACK(on_zoom_reset), NULL);
     add_menu_item(view_menu, "_Fullscreen", GDK_KEY_F11, 0,
                   G_CALLBACK(on_fullscreen), NULL);
+    add_menu_item(view_menu, "Toggle _Read-Only", 0, 0,
+                  G_CALLBACK(cb_readonly), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(view_menu), gtk_separator_menu_item_new());
     add_menu_item(view_menu, "_Preferences", 0, 0, G_CALLBACK(on_preferences), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(menubar), view_item);
