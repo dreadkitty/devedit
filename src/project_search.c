@@ -1,6 +1,8 @@
 #include "project_search.h"
 
 #include <string.h>
+#include <sys/stat.h>
+#include <glib/gstdio.h>
 
 #define SEARCH_MAX_RESULTS 500u
 #define SEARCH_MAX_ENTRIES 20000u
@@ -478,6 +480,12 @@ void devedit_project_search_set_root(GtkWidget *panel, const gchar *root)
     g_return_if_fail(state != NULL);
     g_autofree gchar *canonical = root != NULL && *root != 0
         ? g_canonicalize_filename(root, NULL) : NULL;
+    if (canonical != NULL) {
+        GStatBuf st;
+        /* Match the explorer and file index: a symlink cannot define a workspace. */
+        if (g_lstat(canonical, &st) != 0 || !S_ISDIR(st.st_mode))
+            g_clear_pointer(&canonical, g_free);
+    }
     if (g_strcmp0(state->root, canonical) == 0) return;
     cancel_search(state);
     g_free(state->root);
