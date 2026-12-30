@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- DevEdit One Dark scheme. Palette: https://github.com/nahidkhan7/one-dark -->
+<style-scheme id="devedit-one-dark" _name="DevEdit One Dark" version="1.0">
+  <_description>Dark scheme based on the Atom One Dark palette</_description>
+
+  <style name="text"               foreground="#abb2bf" background="#282c34"/>
+  <style name="selection"          foreground="#ffffff" background="#3e4451"/>
+  <style name="cursor"             foreground="#61afef"/>
+  <style name="secondary-cursor"   foreground="#4b5263"/>
+  <style name="current-line"       background="#2c313c"/>
+  <style name="line-numbers"       foreground="#4b5263" background="#282c34"/>
+  <style name="draw-spaces"        foreground="#3e4451"/>
+  <style name="background-pattern" background="#282c34"/>
+  <style name="bracket-match"      foreground="#98c379" bold="true"/>
+  <style name="bracket-mismatch"   foreground="#282c34" background="#e06c75"/>
+  <style name="right-margin"       foreground="#3e4451"/>
+  <style name="search-match"       foreground="#282c34" background="#e5c07b"/>
+
+  <style name="def:comment"            foreground="#5c6370" italic="true"/>
+  <style name="def:shebang"            foreground="#5c6370"/>
+  <style name="def:constant"           foreground="#d19a66"/>
+  <style name="def:string"             foreground="#98c379"/>
+  <style name="def:special-char"       foreground="#56b6c2"/>
+  <style name="def:special-constant"   foreground="#56b6c2"/>
+  <style name="def:floating-point"     foreground="#d19a66"/>
+  <style name="def:statement"          foreground="#c678dd"/>
+  <style name="def:type"               foreground="#e5c07b"/>
+  <style name="def:preprocessor"       foreground="#56b6c2"/>
+  <style name="def:error"              foreground="#e06c75"/>
+  <style name="def:warning"            foreground="#e5c07b"/>
+  <style name="def:note"               foreground="#56b6c2"/>
+  <style name="def:emphasis"           italic="true"/>
+  <style name="def:strong-emphasis"    bold="true"/>
+  <style name="def:heading"            foreground="#61afef" bold="true"/>
+  <style name="def:list-marker"        foreground="#56b6c2"/>
+</style-scheme>

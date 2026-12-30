@@ -6,7 +6,9 @@ networking, no shell execution, no telemetry.
 
 ## Features
 
-- Syntax highlighting for many languages, with 12 built-in themes (dark and light)
+- Syntax highlighting for many languages, with 6 curated dark themes
+  (DevEdit Graphite, Dracula, Catppuccin Mocha, Nord, Tokyo Night, One Dark),
+  each with a matching editor color scheme
 - Editor guides and readability controls: indentation guides, word wrap, line numbers,
   current-line highlighting, right margin, whitespace markers, and bracket matching
 - Tabs, split view with synchronized scrolling, and a workspace folder explorer

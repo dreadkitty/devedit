@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- DevEdit Dracula scheme. Palette: https://draculatheme.com -->
+<style-scheme id="devedit-dracula" _name="DevEdit Dracula" version="1.0">
+  <_description>Dark scheme based on the Dracula palette</_description>
+
+  <style name="text"               foreground="#f8f8f2" background="#282a36"/>
+  <style name="selection"          foreground="#f8f8f2" background="#44475a"/>
+  <style name="cursor"             foreground="#f8f8f2"/>
+  <style name="secondary-cursor"   foreground="#6272a4"/>
+  <style name="current-line"       background="#44475a"/>
+  <style name="line-numbers"       foreground="#6272a4" background="#282a36"/>
+  <style name="draw-spaces"        foreground="#44475a"/>
+  <style name="background-pattern" background="#282a36"/>
+  <style name="bracket-match"      foreground="#8be9fd" bold="true"/>
+  <style name="bracket-mismatch"   foreground="#282a36" background="#ff5555"/>
+  <style name="right-margin"       foreground="#44475a"/>
+  <style name="search-match"       foreground="#282a36" background="#ffb86c"/>
+
+  <style name="def:comment"            foreground="#6272a4" italic="true"/>
+  <style name="def:shebang"            foreground="#6272a4"/>
+  <style name="def:constant"           foreground="#bd93f9"/>
+  <style name="def:string"             foreground="#f1fa8c"/>
+  <style name="def:special-char"       foreground="#ffb86c"/>
+  <style name="def:special-constant"   foreground="#bd93f9"/>
+  <style name="def:floating-point"     foreground="#bd93f9"/>
+  <style name="def:statement"          foreground="#ff79c6"/>
+  <style name="def:type"               foreground="#8be9fd"/>
+  <style name="def:preprocessor"       foreground="#ffb86c"/>
+  <style name="def:error"              foreground="#ff5555"/>
+  <style name="def:warning"            foreground="#ffb86c"/>
+  <style name="def:note"               foreground="#8be9fd"/>
+  <style name="def:emphasis"           italic="true"/>
+  <style name="def:strong-emphasis"    bold="true"/>
+  <style name="def:heading"            foreground="#8be9fd" bold="true"/>
+  <style name="def:list-marker"        foreground="#ff79c6"/>
+</style-scheme>

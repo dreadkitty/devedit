@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- DevEdit Tokyo Night scheme. Palette: https://github.com/folke/tokyonight.nvim -->
+<style-scheme id="devedit-tokyo-night" _name="DevEdit Tokyo Night" version="1.0">
+  <_description>Dark scheme based on the Tokyo Night palette</_description>
+
+  <style name="text"               foreground="#c0caf5" background="#1a1b26"/>
+  <style name="selection"          foreground="#c0caf5" background="#33386b"/>
+  <style name="cursor"             foreground="#c0caf5"/>
+  <style name="secondary-cursor"   foreground="#565f89"/>
+  <style name="current-line"       background="#24283b"/>
+  <style name="line-numbers"       foreground="#565f89" background="#1a1b26"/>
+  <style name="draw-spaces"        foreground="#24283b"/>
+  <style name="background-pattern" background="#1a1b26"/>
+  <style name="bracket-match"      foreground="#7dcfff" bold="true"/>
+  <style name="bracket-mismatch"   foreground="#1a1b26" background="#f7768e"/>
+  <style name="right-margin"       foreground="#24283b"/>
+  <style name="search-match"       foreground="#1a1b26" background="#e0af68"/>
+
+  <style name="def:comment"            foreground="#565f89" italic="true"/>
+  <style name="def:shebang"            foreground="#565f89"/>
+  <style name="def:constant"           foreground="#ff9e64"/>
+  <style name="def:string"             foreground="#9ece6a"/>
+  <style name="def:special-char"       foreground="#e0af68"/>
+  <style name="def:special-constant"   foreground="#f7768e"/>
+  <style name="def:floating-point"     foreground="#ff9e64"/>
+  <style name="def:statement"          foreground="#bb9af7"/>
+  <style name="def:type"               foreground="#7dcfff"/>
+  <style name="def:preprocessor"       foreground="#e0af68"/>
+  <style name="def:error"              foreground="#f7768e"/>
+  <style name="def:warning"            foreground="#e0af68"/>
+  <style name="def:note"               foreground="#7dcfff"/>
+  <style name="def:emphasis"           italic="true"/>
+  <style name="def:strong-emphasis"    bold="true"/>
+  <style name="def:heading"            foreground="#7aa2f7" bold="true"/>
+  <style name="def:list-marker"        foreground="#e0af68"/>
+</style-scheme>
