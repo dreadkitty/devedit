@@ -93,28 +93,28 @@ static void test_candidates(void)
 {
     GtkTextBuffer *b = make_buffer("alpha alphabet alpha beta alphabet gamma");
 
-    gchar **c = dev_completion_candidates(b, "alpha");
+    gchar **c = dev_completion_candidates(b, "alpha", NULL);
     CHECK(c != NULL && c[0] != NULL && c[1] == NULL, "one candidate for alpha");
     CHECK(c[0] != NULL && strcmp(c[0], "alphabet") == 0, "exact word excluded");
     g_strfreev(c);
 
-    c = dev_completion_candidates(b, "alp");
+    c = dev_completion_candidates(b, "alp", NULL);
     CHECK(c != NULL && c[0] != NULL && c[1] != NULL && c[2] == NULL,
           "two candidates for alp");
     CHECK(c[0] != NULL && strcmp(c[0], "alpha") == 0, "sorted first alpha");
     CHECK(c[1] != NULL && strcmp(c[1], "alphabet") == 0, "sorted second alphabet");
     g_strfreev(c);
 
-    c = dev_completion_candidates(b, "b");
+    c = dev_completion_candidates(b, "b", NULL);
     CHECK(c != NULL && c[0] != NULL && strcmp(c[0], "beta") == 0 && c[1] == NULL,
           "single b candidate");
     g_strfreev(c);
 
-    c = dev_completion_candidates(b, "z");
+    c = dev_completion_candidates(b, "z", NULL);
     CHECK(c != NULL && c[0] == NULL, "no candidates gives empty array");
     g_strfreev(c);
 
-    c = dev_completion_candidates(b, "");
+    c = dev_completion_candidates(b, "", NULL);
     CHECK(c != NULL && c[0] != NULL && c[1] != NULL && c[2] != NULL && c[3] != NULL &&
           c[4] == NULL, "empty prefix lists all unique words");
     CHECK(strcmp(c[0], "alpha") == 0 && strcmp(c[1], "alphabet") == 0 &&
@@ -125,9 +125,15 @@ static void test_candidates(void)
     g_object_unref(b);
 
     b = make_buffer("foobar foobar FOOBAR foo");
-    c = dev_completion_candidates(b, "foo");
+    c = dev_completion_candidates(b, "foo", NULL);
     CHECK(c != NULL && c[0] != NULL && strcmp(c[0], "foobar") == 0 && c[1] == NULL,
           "case-sensitive prefix and dedup");
+    g_strfreev(c);
+
+    b = make_buffer("foobar foobaz foo");
+    c = dev_completion_candidates(b, "foo", "foobar");
+    CHECK(c != NULL && c[0] != NULL && strcmp(c[0], "foobaz") == 0 &&
+          c[1] == NULL, "exclude the word currently under the cursor");
     g_strfreev(c);
     g_object_unref(b);
 }
