@@ -108,9 +108,9 @@ static void test_exact_file_limit(void)
     CHECK(root != NULL, "create exact-limit workspace");
     if (root == NULL) return;
 
-    g_autofree gchar *empty = g_build_filename(root, "empty", NULL);
-    g_autofree gchar *only = g_build_filename(root, "only.txt", NULL);
-    CHECK(g_mkdir(empty, 0700) == 0, "create empty directory after/before indexed file");
+    g_autofree gchar *empty = g_build_filename(root, "z-empty", NULL);
+    g_autofree gchar *only = g_build_filename(root, "a-only.txt", NULL);
+    CHECK(g_mkdir(empty, 0700) == 0, "create empty directory after the indexed file alphabetically");
     CHECK(write_file(only), "create only indexed file");
 
     gboolean truncated = TRUE;
