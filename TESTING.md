@@ -61,6 +61,9 @@ Use a disposable file in a temporary directory.
       competing file must not be silently overwritten.
 - [ ] Close a tab while a save is in progress; confirm no crash and that the
       save completes or cancels safely.
+- [ ] While Save As is still in progress, try opening its destination in a
+      second tab and starting another Save As to the same path; both duplicate
+      operations should be prevented until the first save finishes.
 
 ## Workspace search and Replace All
 
