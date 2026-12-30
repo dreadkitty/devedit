@@ -2193,9 +2193,17 @@ static void update_open_paths(void)
     for (gint i = 0; i < pages; i++) {
         GtkWidget *page = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app.notebook), i);
         Doc *d = g_object_get_data(G_OBJECT(page), "devedit-doc");
-        if (d == NULL || d->detached || d->path == NULL) continue;
-        const gchar *path = d->path;
-        g_array_append_val(paths, path);
+        if (d == NULL || d->detached) continue;
+        if (d->path != NULL) {
+            const gchar *path = d->path;
+            g_array_append_val(paths, path);
+        }
+        /* Reserve a Save As destination before its worker starts so a
+         * concurrent workspace Replace All cannot rewrite that file. */
+        if (d->saving && d->save_target != NULL) {
+            const gchar *path = d->save_target;
+            g_array_append_val(paths, path);
+        }
     }
     devedit_project_search_set_open_paths(app.project_search,
         (const gchar *const *)paths->data, paths->len);
@@ -2688,6 +2696,7 @@ static void save_done_cb(GObject *source, GAsyncResult *result, gpointer data)
     gpointer cd = d->save_cb_data;
     doc_ref(d);
     finish_save_attempt(d);
+    update_open_paths();
     if (cb != NULL) cb(d, ok, cd);
     doc_unref(d);
 }
@@ -2755,6 +2764,7 @@ static void start_save(Doc *d, const char *target, gboolean is_as,
     d->saving = TRUE;
     d->io_busy = TRUE;
     d->cancel = g_cancellable_new();
+    update_open_paths();
     if (!d->detached)
         gtk_text_view_set_editable(GTK_TEXT_VIEW(d->view), FALSE);
     GTask *t = g_task_new(NULL, d->cancel, save_done_cb, doc_ref(d));
