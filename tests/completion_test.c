@@ -185,9 +185,18 @@ static void test_apply(void)
     place_cursor_offset(b, 3);
     dev_completion_apply(b, "x");
     t = buffer_text(b);
-    CHECK(strcmp(t, "xbar") == 0, "apply replaces only the prefix");
+    CHECK(strcmp(t, "x") == 0, "apply replaces the whole word mid-word");
     g_free(t);
     CHECK(cursor_offset(b) == 1, "cursor after short replacement");
+    g_object_unref(b);
+
+    b = make_buffer("say foobar now");
+    place_cursor_offset(b, 7);
+    dev_completion_apply(b, "foobaz");
+    t = buffer_text(b);
+    CHECK(strcmp(t, "say foobaz now") == 0, "mid-word apply drops the old suffix");
+    g_free(t);
+    CHECK(cursor_offset(b) == 10, "cursor after mid-word replacement");
     g_object_unref(b);
 
     b = make_buffer("one two\nthree tw");

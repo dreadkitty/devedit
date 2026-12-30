@@ -19,9 +19,10 @@ gchar *dev_completion_prefix_at(GtkTextBuffer *buffer, const GtkTextIter *cursor
 gchar **dev_completion_candidates(GtkTextBuffer *buffer, const gchar *prefix,
                                   const gchar *exclude_word);
 
-/* Replace the word characters immediately before the cursor with word and
- * leave the cursor at the end of the inserted text. When no word character
- * precedes the cursor, word is inserted at the cursor. */
+/* Replace the whole word at the cursor — the word characters before and
+ * after it — with word, and leave the cursor at the end of the inserted
+ * text. When no word character touches the cursor, word is inserted at the
+ * cursor. The replacement is a single undoable user action. */
 void dev_completion_apply(GtkTextBuffer *buffer, const gchar *word);
 
 #endif
