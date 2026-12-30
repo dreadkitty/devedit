@@ -880,6 +880,7 @@ static gboolean t_hardlink(const char *dir)
     g_autofree SaveResult *sr = save_sync(mk_req(a, "new\n", ENC_UTF8, FALSE, NL_LF, FALSE, NULL, FALSE), &e);
     CHECK(sr == NULL && g_error_matches(e, DEVEDIT_ERROR, DEV_ERR_HARDLINK), "warned");
     g_clear_error(&e);
+    g_clear_pointer(&sr, g_free);
     sr = save_sync(mk_req(a, "new\n", ENC_UTF8, FALSE, NL_LF, FALSE, NULL, TRUE), &e);
     CHECK(sr != NULL, e ? e->message : "forced save");
     CHECK(bytes_equal_file(a, "new\n", 4), "new bytes");
@@ -1011,6 +1012,7 @@ static gboolean t_external(const char *dir)
         g_autofree SaveResult *sr = save_sync(mk_req(p, "mine\n", ENC_UTF8, FALSE, NL_LF, TRUE, r, FALSE), &e);
         CHECK(sr == NULL && g_error_matches(e, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE), "detected");
         g_clear_error(&e);
+        g_clear_pointer(&sr, g_free);
         sr = save_sync(mk_req(p, "mine\n", ENC_UTF8, FALSE, NL_LF, FALSE, r, FALSE), &e);
         CHECK(sr != NULL, "forced overwrite");
         load_result_free(r);
@@ -1169,6 +1171,7 @@ static gboolean t_mode_special(const char *dir)
           after.st_gid == before.st_gid, "owner/group preserved");
     g_clear_error(&e);
     CHECK(g_chmod(p, 04755) == 0, "chmod setuid");
+    g_clear_pointer(&sr, g_free);
     sr = save_sync(mk_req(p, "u\n", ENC_UTF8, FALSE, NL_LF, FALSE, NULL, FALSE), &e);
     CHECK(sr != NULL && sr->mode == 04755u, "setuid mode");
     g_unlink(p);
