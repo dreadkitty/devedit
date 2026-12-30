@@ -1,0 +1,64 @@
+#include "appearance.h"
+
+void devedit_appearance_add_class(GtkWidget *widget, const char *class_name)
+{
+    g_return_if_fail(GTK_IS_WIDGET(widget));
+    g_return_if_fail(class_name != NULL);
+    gtk_style_context_add_class(gtk_widget_get_style_context(widget), class_name);
+}
+
+void devedit_appearance_append_css(GString *css,
+                                  const DevEditAppearancePalette *p)
+{
+    g_return_if_fail(css != NULL);
+    g_return_if_fail(p != NULL);
+
+    /* The application supplies the current palette so chrome follows theme changes. */
+    g_string_append_printf(css,
+        ".devedit-explorer { background-color: %s; color: %s; }\n"
+        ".devedit-explorer treeview { background-color: %s; color: %s; }\n"
+        ".devedit-explorer treeview:hover { background-color: %s; }\n"
+        ".devedit-explorer treeview:selected { background-color: %s; color: %s; }\n"
+        ".devedit-explorer-heading { color: %s; font-size: 10pt; font-weight: 600;"
+        " padding: 12px 12px 8px 12px; }\n"
+        ".devedit-explorer button { background-image: none; background-color: transparent;"
+        " border: 1px solid transparent; border-radius: 5px; padding: 3px 6px; color: %s; }\n"
+        ".devedit-explorer button:hover { background-color: %s; color: %s; }\n",
+        p->surface, p->text, p->surface, p->text, p->hover, p->overlay, p->text,
+        p->muted, p->muted, p->hover, p->text);
+
+    g_string_append_printf(css,
+        ".devedit-activity { background-color: %s; border-right: 1px solid %s;"
+        " padding: 8px 3px; }\n"
+        ".devedit-activity button { background-image: none; background-color: transparent;"
+        " border: 1px solid transparent; border-radius: 6px; padding: 7px; color: %s; }\n"
+        ".devedit-activity button:hover { background-color: %s; color: %s; }\n"
+        ".devedit-activity button:checked { background-color: %s; border-color: %s; color: %s; }\n",
+        p->surface, p->border, p->muted, p->hover, p->text, p->overlay, p->border, p->accent);
+
+    g_string_append_printf(css,
+        ".devedit-tabs header { background-color: %s; border-bottom: 1px solid %s; }\n"
+        ".devedit-tabs tab { background-color: %s; border: 1px solid transparent;"
+        " border-top: 2px solid transparent; border-radius: 0; padding: 8px 12px; margin: 0; }\n"
+        ".devedit-tabs tab:hover { background-color: %s; }\n"
+        ".devedit-tabs tab:checked { background-color: %s; border-top: 2px solid %s; }\n"
+        ".devedit-tabs tab label { color: %s; }\n"
+        ".devedit-tabs tab:checked label { color: %s; font-weight: 600; }\n"
+        ".devedit-tabs tab button { background-image: none; background-color: transparent;"
+        " border: none; border-radius: 4px; min-width: 18px; min-height: 18px; padding: 2px; }\n"
+        ".devedit-tabs tab button:hover { background-color: %s; }\n",
+        p->surface, p->border, p->surface, p->hover, p->bg, p->accent,
+        p->muted, p->text, p->hover);
+
+    g_string_append_printf(css,
+        ".devedit-status { background-color: %s; border-top: 1px solid %s;"
+        " padding: 3px 10px; }\n"
+        ".devedit-status label { color: %s; font-size: 9pt; }\n"
+        ".devedit-status button { background-image: none; background-color: transparent;"
+        " border: 1px solid transparent; border-radius: 4px; padding: 2px 6px; color: %s; }\n"
+        ".devedit-status button:hover { background-color: %s; color: %s; }\n"
+        ".devedit-breadcrumb { background-color: %s; border-bottom: 1px solid %s;"
+        " color: %s; padding: 5px 12px; font-size: 9pt; }\n",
+        p->surface, p->border, p->muted, p->muted, p->hover, p->text,
+        p->bg, p->border, p->muted);
+}
