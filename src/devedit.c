@@ -35,6 +35,7 @@
 #include "file_index.h"
 #include "document_text.h"
 #include "bookmarks.h"
+#include "completion.h"
 
 #define DEVEDIT_MAX_FILE_SIZE ((gsize)50u * 1024u * 1024u)
 #define DEVEDIT_HUGE_SIZE     ((gsize)5u * 1024u * 1024u)
@@ -1305,6 +1306,7 @@ static void cmd_delete_line(Doc *d);
 static void cmd_kill_line(Doc *d);
 static void cmd_join_lines(Doc *d);
 static void cmd_trim_trailing(Doc *d);
+static void cmd_complete(Doc *d);
 static void cmd_change_case(Doc *d, DevEditCaseMode mode);
 static void cmd_sort_lines(Doc *d);
 static void cmd_kill_backward(Doc *d);
@@ -1853,6 +1855,24 @@ static const char *nl_name(gint nl)
     return nl == NL_CRLF ? "CRLF" : (nl == NL_CR ? "CR" : "LF");
 }
 
+static guint transient_msg_source = 0;
+
+static gboolean transient_msg_clear(gpointer data)
+{
+    (void)data;
+    transient_msg_source = 0;
+    refresh_ui();
+    return G_SOURCE_REMOVE;
+}
+
+static void show_transient_message(const char *msg)
+{
+    if (transient_msg_source != 0) g_source_remove(transient_msg_source);
+    gtk_label_set_text(GTK_LABEL(app.warn_label), msg);
+    gtk_widget_show(app.warn_bar);
+    transient_msg_source = g_timeout_add_seconds(3, transient_msg_clear, NULL);
+}
+
 static void refresh_ui(void)
 {
     Doc *d = current_doc();
@@ -1864,7 +1884,7 @@ static void refresh_ui(void)
         gtk_label_set_text(GTK_LABEL(app.ins_label), "");
         gtk_label_set_text(GTK_LABEL(app.lang_label), "");
         gtk_label_set_text(GTK_LABEL(app.indent_label), "");
-        gtk_widget_hide(app.warn_bar);
+        if (transient_msg_source == 0) gtk_widget_hide(app.warn_bar);
         gtk_widget_set_sensitive(app.save_item, FALSE);
         gtk_widget_set_sensitive(app.save_as_item, FALSE);
         gtk_widget_set_sensitive(app.save_btn, FALSE);
@@ -1898,18 +1918,20 @@ static void refresh_ui(void)
     g_autofree gchar *title = g_strdup_printf("%s%s \u2014 DevEdit",
                                               mod ? "\u25CF " : "", d->label);
     gtk_window_set_title(GTK_WINDOW(app.window), title);
-    if (d->huge && d->mixed_nl)
-        gtk_label_set_text(GTK_LABEL(app.warn_label),
-            "Large file or very long lines: highlighting and wrap disabled. "
-            "Mixed line endings: saving uses the first-seen style.");
-    else if (d->huge)
-        gtk_label_set_text(GTK_LABEL(app.warn_label),
-            "Large file or very long lines: highlighting and wrap disabled.");
-    else if (d->mixed_nl)
-        gtk_label_set_text(GTK_LABEL(app.warn_label),
-            "Mixed line endings: saving uses the first-seen style.");
-    if (d->huge || d->mixed_nl) gtk_widget_show(app.warn_bar);
-    else gtk_widget_hide(app.warn_bar);
+    if (transient_msg_source == 0) {
+        if (d->huge && d->mixed_nl)
+            gtk_label_set_text(GTK_LABEL(app.warn_label),
+                "Large file or very long lines: highlighting and wrap disabled. "
+                "Mixed line endings: saving uses the first-seen style.");
+        else if (d->huge)
+            gtk_label_set_text(GTK_LABEL(app.warn_label),
+                "Large file or very long lines: highlighting and wrap disabled.");
+        else if (d->mixed_nl)
+            gtk_label_set_text(GTK_LABEL(app.warn_label),
+                "Mixed line endings: saving uses the first-seen style.");
+        if (d->huge || d->mixed_nl) gtk_widget_show(app.warn_bar);
+        else gtk_widget_hide(app.warn_bar);
+    }
     gtk_widget_set_sensitive(app.save_item, !d->io_busy);
     gtk_widget_set_sensitive(app.save_as_item, !d->io_busy);
     gtk_widget_set_sensitive(app.save_btn, !d->io_busy);
@@ -3120,6 +3142,62 @@ static void cmd_trim_trailing(Doc *d)
     if (!d->io_busy) dev_edit_trim_trailing(GTK_TEXT_BUFFER(d->buffer));
 }
 
+#define COMPLETION_MENU_MAX 30
+
+static void cb_completion_pick(GtkWidget *item, gpointer word)
+{
+    (void)item;
+    Doc *d = current_doc();
+    if (d != NULL && !d->io_busy)
+        dev_completion_apply(GTK_TEXT_BUFFER(d->buffer), (const gchar *)word);
+}
+
+static void cb_completion_menu_closed(GtkMenuShell *shell, gpointer data)
+{
+    (void)data;
+    gtk_widget_destroy(GTK_WIDGET(shell));
+}
+
+static void cmd_complete(Doc *d)
+{
+    if (d == NULL || d->io_busy || d->detached) return;
+    if (!gtk_text_view_get_editable(GTK_TEXT_VIEW(d->view))) return;
+    GtkTextBuffer *buffer = GTK_TEXT_BUFFER(d->buffer);
+    GtkTextIter cursor;
+    gtk_text_buffer_get_iter_at_mark(buffer, &cursor,
+                                     gtk_text_buffer_get_insert(buffer));
+    gchar *prefix = dev_completion_prefix_at(buffer, &cursor);
+    gchar **candidates = dev_completion_candidates(buffer, prefix);
+    g_free(prefix);
+    if (candidates == NULL || candidates[0] == NULL) {
+        g_strfreev(candidates);
+        show_transient_message("No word completions found");
+        return;
+    }
+    GtkWidget *menu = gtk_menu_new();
+    g_object_set_data_full(G_OBJECT(menu), "completion-candidates",
+                           candidates, (GDestroyNotify)g_strfreev);
+    guint n = 0;
+    for (gchar **c = candidates; *c != NULL; c++) {
+        if (n >= COMPLETION_MENU_MAX) {
+            g_autofree gchar *more = g_strdup_printf("… and %u more",
+                (guint)g_strv_length(candidates) - n);
+            GtkWidget *item = gtk_menu_item_new_with_label(more);
+            gtk_widget_set_sensitive(item, FALSE);
+            gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+            break;
+        }
+        GtkWidget *item = gtk_menu_item_new_with_label(*c);
+        g_signal_connect(item, "activate", G_CALLBACK(cb_completion_pick), *c);
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+        n++;
+    }
+    g_signal_connect(menu, "deactivate", G_CALLBACK(cb_completion_menu_closed), NULL);
+    gtk_widget_show_all(menu);
+    gtk_menu_popup_at_widget(GTK_MENU(menu), d->view,
+                             GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST, NULL);
+}
+
 static void cmd_change_case(Doc *d, DevEditCaseMode mode)
 {
     if (!d->io_busy) dev_edit_change_case(GTK_TEXT_BUFFER(d->buffer), mode);
@@ -3872,6 +3950,7 @@ static void show_shortcuts(void)
         { "Ctrl+Shift+K", "Delete line" },
         { "Ctrl+K", "Kill line to end" },
         { "Ctrl+J", "Join lines" },
+        { "Ctrl+Space", "Word completion" },
         { "Ctrl+Enter / Ctrl+Shift+Enter", "Insert line below / above" },
         { "Alt+Up / Alt+Down", "Move line" },
         { "Ctrl+/", "Toggle comment" },
@@ -3945,6 +4024,7 @@ static void p_del_line(void)   { Doc *d = current_doc(); if (d) cmd_delete_line(
 static void p_kill_line(void)  { Doc *d = current_doc(); if (d) cmd_kill_line(d); }
 static void p_join_lines(void) { Doc *d = current_doc(); if (d) cmd_join_lines(d); }
 static void p_trim_trailing(void){ Doc *d = current_doc(); if (d) cmd_trim_trailing(d); }
+static void p_complete(void)   { Doc *d = current_doc(); if (d) cmd_complete(d); }
 static void p_fullscreen(void) { on_fullscreen(NULL, NULL); }
 static void p_upper(void)   { Doc *d = current_doc(); if (d) cmd_change_case(d, DEV_EDIT_CASE_UPPER); }
 static void p_lower(void)   { Doc *d = current_doc(); if (d) cmd_change_case(d, DEV_EDIT_CASE_LOWER); }
@@ -4005,6 +4085,7 @@ static const PaletteCmd palette_cmds[] = {
     { "Kill Line to End",    "Edit",   "Ctrl+K", p_kill_line },
     { "Join Lines",          "Edit",   "Ctrl+J", p_join_lines },
     { "Trim Trailing Whitespace", "Edit", "", p_trim_trailing },
+    { "Word Completion",     "Edit",   "Ctrl+Space",   p_complete },
     { "Convert to UPPERCASE", "Edit", "", p_upper },
     { "Convert to lowercase", "Edit", "", p_lower },
     { "Convert to Title Case", "Edit", "", p_title },
@@ -4305,6 +4386,7 @@ static void cb_delete_line(GtkWidget *w, gpointer d){ (void)w; (void)d; Doc *doc
 static void cb_kill_line(GtkWidget *w, gpointer d)  { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_kill_line(doc); }
 static void cb_join_lines(GtkWidget *w, gpointer d) { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_join_lines(doc); }
 static void cb_trim_trailing(GtkWidget *w, gpointer d){ (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_trim_trailing(doc); }
+static void cb_complete(GtkWidget *w, gpointer d)     { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_complete(doc); }
 static void cb_upper(GtkWidget *w, gpointer d)        { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_change_case(doc, DEV_EDIT_CASE_UPPER); }
 static void cb_lower(GtkWidget *w, gpointer d)        { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_change_case(doc, DEV_EDIT_CASE_LOWER); }
 static void cb_title(GtkWidget *w, gpointer d)        { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_change_case(doc, DEV_EDIT_CASE_TITLE); }
@@ -4792,6 +4874,8 @@ static void build_ui(void)
                   G_CALLBACK(cb_join_lines), NULL);
     add_menu_item(edit_menu, "_Trim Trailing Whitespace", 0, 0,
                   G_CALLBACK(cb_trim_trailing), NULL);
+    add_menu_item(edit_menu, "Word Completio_n", GDK_KEY_space, GDK_CONTROL_MASK,
+                  G_CALLBACK(cb_complete), NULL);
     add_menu_item(edit_menu, "Convert to _UPPERCASE", 0, 0, G_CALLBACK(cb_upper), NULL);
     add_menu_item(edit_menu, "Convert to _lowercase", 0, 0, G_CALLBACK(cb_lower), NULL);
     add_menu_item(edit_menu, "Convert to _Title Case", 0, 0, G_CALLBACK(cb_title), NULL);

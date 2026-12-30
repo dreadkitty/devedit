@@ -12,6 +12,7 @@ networking, no shell execution, no telemetry.
   regular-expression mode
 - Find & replace with whole-word and regular-expression modes
 - Quick Open (Ctrl+P) and a command palette (Ctrl+Shift+P)
+- Word completion (Ctrl+Space) with candidates from the open document
 - Bookmarks for quick navigation (F2 to toggle, F2 again to remove)
 - Safe file I/O: atomic saves, external-change detection, permission and
   ownership preservation, optional backups
@@ -39,7 +40,8 @@ meson test -C build --print-errorlogs
 
 The Meson test suite runs the built-in `--selftest` I/O checks plus
 focused regression tests for editing commands, bookmarks, project search,
-file indexing, document text helpers, and workspace handling.
+file indexing, document text helpers, word completion, and workspace
+handling.
 
 For a headless machine, run the suite under a virtual X server:
 
