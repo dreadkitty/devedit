@@ -1743,6 +1743,7 @@ typedef struct {
 } App;
 
 static App app;
+static GPtrArray *saving_docs;
 
 static Doc *current_doc(void);
 static void refresh_ui(void);
@@ -2310,6 +2311,15 @@ static void update_open_paths(void)
             g_array_append_val(paths, path);
         }
     }
+    /* A tab may be detached while its save worker is still in the final
+     * fsync/rename window. Keep those in-flight targets reserved too. */
+    for (guint i = 0; saving_docs != NULL && i < saving_docs->len; i++) {
+        Doc *d = g_ptr_array_index(saving_docs, i);
+        if (d != NULL && d->saving && d->save_target != NULL) {
+            const gchar *path = d->save_target;
+            g_array_append_val(paths, path);
+        }
+    }
     devedit_project_search_set_open_paths(app.project_search,
         (const gchar *const *)paths->data, paths->len);
 }
@@ -2725,6 +2735,12 @@ static void finish_save_attempt(Doc *d)
         update_tab_label(d);
         refresh_ui();
     }
+    for (guint i = 0; saving_docs != NULL && i < saving_docs->len; i++) {
+        if (g_ptr_array_index(saving_docs, i) == d) {
+            g_ptr_array_remove_index(saving_docs, i);
+            break;
+        }
+    }
     doc_unref(d);
 }
 
@@ -2869,6 +2885,7 @@ static void start_save(Doc *d, const char *target, gboolean is_as,
     d->saving = TRUE;
     d->io_busy = TRUE;
     d->cancel = g_cancellable_new();
+    if (saving_docs != NULL) g_ptr_array_add(saving_docs, doc_ref(d));
     update_open_paths();
     if (!d->detached)
         gtk_text_view_set_editable(GTK_TEXT_VIEW(d->view), FALSE);
@@ -5642,6 +5659,8 @@ static void build_search_bar(GtkWidget *vbox)
 
 static void build_ui(void)
 {
+    if (saving_docs == NULL)
+        saving_docs = g_ptr_array_new_with_free_func((GDestroyNotify)doc_unref);
     app.window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_default_size(GTK_WINDOW(app.window), prefs.win_w, prefs.win_h);
     gtk_window_set_title(GTK_WINDOW(app.window), "DevEdit");
@@ -6044,6 +6063,7 @@ int main(int argc, char **argv)
         new_untitled();
 
     gtk_main();
+    g_clear_pointer(&saving_docs, g_ptr_array_unref);
     if (index_cancel != NULL) g_cancellable_cancel(index_cancel);
     g_clear_object(&index_cancel);
     g_clear_pointer(&workspace_files, g_ptr_array_unref);
