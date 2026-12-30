@@ -977,7 +977,7 @@ void devedit_project_search_set_root(GtkWidget *panel, const gchar *root)
     if (g_strcmp0(state->root, canonical) == 0) return;
     cancel_search(state);
     g_free(state->root);
-    state->root = g_steal_pointer(&canonical);
+    state->root = canonical_existing_path(canonical);
     query_changed(NULL, panel);
 }
 
@@ -994,7 +994,7 @@ void devedit_project_search_set_snapshots(GtkWidget *panel,
         if (snapshots[i].path == NULL || *snapshots[i].path == 0 ||
             snapshots[i].text == NULL) continue;
         SearchSnapshot *copy = g_new0(SearchSnapshot, 1);
-        copy->path = g_canonicalize_filename(snapshots[i].path, NULL);
+        copy->path = canonical_existing_path(snapshots[i].path);
         copy->text = g_strdup(snapshots[i].text);
         g_ptr_array_add(copies, copy);
     }
