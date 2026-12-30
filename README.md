@@ -6,7 +6,7 @@ networking, no shell execution, no telemetry.
 
 ## Features
 
-- Syntax highlighting for many languages, with 8 built-in dark themes
+- Syntax highlighting for many languages, with 10 built-in themes (dark and light)
 - Tabs, split view, and a workspace folder explorer
 - Workspace-wide search, including unsaved open documents
 - Find & replace with whole-word and regular-expression modes

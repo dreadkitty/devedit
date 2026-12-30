@@ -11,4 +11,8 @@
 gchar *dev_document_transform_text(const gchar *text, gboolean trim_trailing,
                                   gboolean final_newline);
 
+/* Count words (runs of non-whitespace characters) and total characters in
+ * text. Either out value may be NULL. */
+void dev_document_count(const gchar *text, gsize *words, gsize *chars);
+
 #endif
