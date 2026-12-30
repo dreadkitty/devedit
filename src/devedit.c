@@ -1049,11 +1049,12 @@ typedef struct {
     gboolean backup_on_save;
     gboolean trim_trailing;
     gboolean final_newline;
+    gboolean auto_save;
 } Prefs;
 
 static Prefs prefs = {
     TRUE, 0, TRUE, TRUE, TRUE, 80u, TRUE, 4u, FALSE, FALSE, TRUE, TRUE, 0,
-    1100, 750, FALSE, FALSE, FALSE
+    1100, 750, FALSE, FALSE, FALSE, FALSE
 };
 static gchar *workspace_root;
 
@@ -1116,6 +1117,7 @@ static void prefs_load(void)
         prefs.backup_on_save  = kf_bool(kf, "backup-on-save", FALSE);
         prefs.trim_trailing   = kf_bool(kf, "trim-trailing", FALSE);
         prefs.final_newline   = kf_bool(kf, "final-newline", FALSE);
+        prefs.auto_save       = kf_bool(kf, "auto-save", FALSE);
         gsize rn = 0;
         g_auto(GStrv) rlist = g_key_file_get_string_list(kf, "recent", "files", &rn, NULL);
         if (rlist != NULL) {
@@ -1165,6 +1167,7 @@ static void prefs_save(void)
     g_key_file_set_boolean(kf, "view", "backup-on-save", prefs.backup_on_save);
     g_key_file_set_boolean(kf, "view", "trim-trailing", prefs.trim_trailing);
     g_key_file_set_boolean(kf, "view", "final-newline", prefs.final_newline);
+    g_key_file_set_boolean(kf, "view", "auto-save", prefs.auto_save);
     g_key_file_set_string_list(kf, "recent", "files",
                                (const gchar * const *)recent_paths,
                                (gsize)recent_count);
@@ -2662,6 +2665,33 @@ static void on_window_destroy(GtkWidget *w, gpointer data)
 
 /* --------------------------- view / prefs commands ----------------- */
 
+static guint auto_save_source = 0;
+
+static gboolean auto_save_tick(gpointer data)
+{
+    (void)data;
+    if (app.quitting) return G_SOURCE_CONTINUE;
+    gint n = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook));
+    for (gint i = 0; i < n; i++) {
+        GtkWidget *page = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app.notebook), i);
+        Doc *d = g_object_get_data(G_OBJECT(page), "devedit-doc");
+        if (d == NULL || d->detached || d->io_busy || d->path == NULL) continue;
+        if (!gtk_text_buffer_get_modified(GTK_TEXT_BUFFER(d->buffer))) continue;
+        start_save(d, d->path, FALSE, NULL, NULL);
+    }
+    return G_SOURCE_CONTINUE;
+}
+
+static void auto_save_update(void)
+{
+    if (auto_save_source != 0) {
+        g_source_remove(auto_save_source);
+        auto_save_source = 0;
+    }
+    if (prefs.auto_save)
+        auto_save_source = g_timeout_add_seconds(60, auto_save_tick, NULL);
+}
+
 static void apply_prefs_to_all(void)
 {
     gint n = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook));
@@ -2672,6 +2702,7 @@ static void apply_prefs_to_all(void)
     }
     apply_theme();
     rebuild_font_css();
+    auto_save_update();
     refresh_ui();
     prefs_save();
 }
@@ -2771,6 +2802,7 @@ static void on_preferences(GtkWidget *w, gpointer data)
     GtkWidget *c_bak  = gtk_check_button_new_with_label("Keep backup of previous version on save");
     GtkWidget *c_tr   = gtk_check_button_new_with_label("Trim trailing whitespace on save");
     GtkWidget *c_nl   = gtk_check_button_new_with_label("Insert final newline on save");
+    GtkWidget *c_as   = gtk_check_button_new_with_label("Auto-save modified files every minute");
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c_line), prefs.line_numbers);
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c_hl), prefs.highlight_line);
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c_marg), prefs.right_margin);
@@ -2782,6 +2814,7 @@ static void on_preferences(GtkWidget *w, gpointer data)
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c_bak), prefs.backup_on_save);
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c_tr), prefs.trim_trailing);
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c_nl), prefs.final_newline);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c_as), prefs.auto_save);
     GtkWidget *s_tab = gtk_spin_button_new_with_range(1.0, 16.0, 1.0);
     GtkWidget *s_mar = gtk_spin_button_new_with_range(1.0, 1000.0, 1.0);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(s_tab), (gdouble)prefs.tab_width);
@@ -2803,6 +2836,7 @@ static void on_preferences(GtkWidget *w, gpointer data)
     gtk_grid_attach(GTK_GRID(grid), s_mar,  1, 10, 1, 1);
     gtk_grid_attach(GTK_GRID(grid), c_tr,   0, 11, 2, 1);
     gtk_grid_attach(GTK_GRID(grid), c_nl,   0, 12, 2, 1);
+    gtk_grid_attach(GTK_GRID(grid), c_as,   0, 13, 2, 1);
     gtk_widget_show_all(grid);
     if (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_OK) {
         prefs.line_numbers   = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_line));
@@ -2816,6 +2850,7 @@ static void on_preferences(GtkWidget *w, gpointer data)
         prefs.backup_on_save = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_bak));
         prefs.trim_trailing  = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_tr));
         prefs.final_newline  = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_nl));
+        prefs.auto_save      = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_as));
         prefs.tab_width      = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(s_tab));
         prefs.margin_pos     = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(s_mar));
         gint npages = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook));
@@ -5287,6 +5322,7 @@ int main(int argc, char **argv)
     g_set_application_name("DevEdit");
     g_set_prgname("devedit");
     build_ui();
+    auto_save_update();
     if (workspace_root != NULL) {
         g_autofree gchar *saved_root = g_strdup(workspace_root);
         workspace_explorer_set_root(app.explorer, saved_root);
