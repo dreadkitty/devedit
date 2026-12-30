@@ -1230,6 +1230,7 @@ struct _Doc {
     GtkSourceSearchSettings *sset;
     GCancellable *cancel;
     gboolean io_busy, saving, detached, huge, mixed_nl;
+    gboolean read_only;   /* user choice; survives load, save and reload */
     gboolean bom;
     gint encoding, newline;
     gboolean indent_spaces;
@@ -2098,7 +2099,7 @@ static void load_done_cb(GObject *source, GAsyncResult *result, gpointer data)
     if (!d->detached) {
         if (ok) {
             gtk_text_buffer_set_modified(GTK_TEXT_BUFFER(d->buffer), FALSE);
-            gtk_text_view_set_editable(GTK_TEXT_VIEW(d->view), TRUE);
+            gtk_text_view_set_editable(GTK_TEXT_VIEW(d->view), !d->read_only);
             apply_jump(d);
         } else if (!g_error_matches(err, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
             g_autofree gchar *sec = g_strdup_printf("%s\n%s", d->label, err->message);
@@ -2224,7 +2225,7 @@ static void finish_save_attempt(Doc *d)
     d->save_cb_data = NULL;
     d->auto_save_attempt = FALSE;
     if (!d->detached) {
-        gtk_text_view_set_editable(GTK_TEXT_VIEW(d->view), TRUE);
+        gtk_text_view_set_editable(GTK_TEXT_VIEW(d->view), !d->read_only);
         update_tab_label(d);
         refresh_ui();
     }
@@ -3219,7 +3220,7 @@ static void reload_done(GObject *source, GAsyncResult *result, gpointer data)
     if (!d->detached) {
         d->io_busy = FALSE;
         g_clear_object(&d->cancel);
-        gtk_text_view_set_editable(GTK_TEXT_VIEW(d->view), TRUE);
+        gtk_text_view_set_editable(GTK_TEXT_VIEW(d->view), !d->read_only);
         if (loaded != NULL) {
             GtkTextBuffer *buffer = GTK_TEXT_BUFFER(d->buffer);
             GtkTextIter cursor;
@@ -3437,8 +3438,8 @@ static void cmd_match_bracket(Doc *d)
 static void cmd_toggle_readonly(Doc *d)
 {
     if (d->io_busy || d->view == NULL) return;
-    gtk_text_view_set_editable(GTK_TEXT_VIEW(d->view),
-        !gtk_text_view_get_editable(GTK_TEXT_VIEW(d->view)));
+    d->read_only = !d->read_only;
+    gtk_text_view_set_editable(GTK_TEXT_VIEW(d->view), !d->read_only);
     refresh_ui();
 }
 
