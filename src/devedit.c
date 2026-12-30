@@ -1587,6 +1587,7 @@ static Prefs prefs = {
     TRUE, 0, TRUE, TRUE, TRUE, 80u, TRUE, 4u, FALSE, TRUE, TRUE, TRUE, TRUE, 0,
     1100, 750, FALSE, FALSE, FALSE, FALSE
 };
+static gboolean prefs_fresh = FALSE;
 static gchar *workspace_root;
 
 static gchar *recent_paths[MAX_RECENT];
@@ -1679,8 +1680,25 @@ static void prefs_load(void)
             for (gsize i = 0; i < fn && i < (gsize)session_count; i++)
                 session_flags[i] = (gint)g_ascii_strtoll(flist[i], NULL, 10);
         }
+    } else {
+        prefs_fresh = TRUE;
     }
     g_key_file_free(kf);
+}
+
+static void detect_system_theme(void)
+{
+    if (!prefs_fresh) return;
+    GtkSettings *settings = gtk_settings_get_default();
+    gboolean prefer_dark = FALSE;
+    g_autofree gchar *theme_name = NULL;
+    g_object_get(settings,
+                 "gtk-application-prefer-dark-theme", &prefer_dark,
+                 "gtk-theme-name", &theme_name, NULL);
+    if (theme_name != NULL && strstr(theme_name, "dark") != NULL)
+        prefer_dark = TRUE;
+    prefs.theme = prefer_dark ? 0 : 8;
+    prefs.dark = prefer_dark;
 }
 
 static void prefs_save(void)
@@ -6475,6 +6493,7 @@ int main(int argc, char **argv)
 
     prefs_load();
     gtk_init(&argc, &argv);
+    detect_system_theme();
     g_set_application_name("DevEdit");
     g_set_prgname("devedit");
     build_ui();
