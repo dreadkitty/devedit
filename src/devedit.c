@@ -335,6 +335,7 @@ static void save_thread(GTask *task, gpointer source, gpointer task_data,
     GByteArray *nlbuf = NULL, *out = NULL;
     GOutputStream *os = NULL;
     gboolean renamed = FALSE;
+    gboolean backup_linked = FALSE;
     struct stat st = {0};
     gboolean exists = FALSE;
     guint32 mode = req->new_mode;
@@ -458,7 +459,9 @@ static void save_thread(GTask *task, gpointer source, gpointer task_data,
         g_autofree gchar *bak = g_strdup_printf("%s~", req->path);
         if (g_unlink(bak) != 0 && errno != ENOENT)
             g_warning("backup: cannot remove old %s: %s", bak, g_strerror(errno));
-        if (link(req->path, bak) != 0) {
+        if (link(req->path, bak) == 0) {
+            backup_linked = TRUE;
+        } else {
             g_autoptr(GFile) gsrc = g_file_new_for_path(req->path);
             g_autoptr(GFile) dst = g_file_new_for_path(bak);
             g_autoptr(GError) ce = NULL;
@@ -468,6 +471,48 @@ static void save_thread(GTask *task, gpointer source, gpointer task_data,
         }
     }
 
+    /* Re-check the target right before the rename: fsync and the backup can
+     * take long enough for another program to change the file after the
+     * initial check above. */
+    if (exists) {
+        struct stat st2;
+        gboolean gone = FALSE;
+        if (lstat(req->path, &st2) != 0) {
+            if (errno != ENOENT) {
+                set_errno_error(&err, errno, "Cannot re-stat save target", req->path);
+                goto fail;
+            }
+            gone = TRUE;
+        }
+        if (gone) {
+            if (req->check_mtime) {
+                g_set_error(&err, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE,
+                            "File was removed by another program: %s", req->path);
+                goto fail;
+            }
+        } else {
+            if (S_ISLNK(st2.st_mode) || !S_ISREG(st2.st_mode)) {
+                g_set_error(&err, DEVEDIT_ERROR, DEV_ERR_NOT_REGULAR,
+                            "Save target is no longer a regular file (symlink race?): %s",
+                            req->path);
+                goto fail;
+            }
+            if (req->check_mtime &&
+                (stat_sec(&st2) != req->mtime_sec ||
+                 (guint64)st2.st_mtim.tv_nsec != req->mtime_nsec ||
+                 (guint64)st2.st_size != req->fsize)) {
+                g_set_error(&err, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE,
+                            "File was modified by another program: %s", req->path);
+                goto fail;
+            }
+            if (!req->allow_hardlink &&
+                (guint64)st2.st_nlink > (backup_linked ? 2u : 1u)) {
+                g_set_error(&err, DEVEDIT_ERROR, DEV_ERR_HARDLINK,
+                            "File gained hard links while saving: %s", req->path);
+                goto fail;
+            }
+        }
+    }
     if (g_cancellable_set_error_if_cancelled(cancellable, &err)) goto fail;
     if (g_rename(tmpl, req->path) != 0) {
         set_errno_error(&err, errno, "Cannot rename into place", req->path);
