@@ -1122,6 +1122,8 @@ static gboolean t_save_target_identity(const char *dir)
 
 static gboolean t_new_save_target_appeared(const char *dir)
 {
+    const char *name = "new save target appears during save";
+    gboolean ok = TRUE;
     g_autofree gchar *path = g_build_filename(dir, "appeared-during-save.txt", NULL);
     g_autoptr(GError) error = NULL;
     CHECK(save_target_still_absent(path, &error), "nonexistent new target remains available");
@@ -1130,7 +1132,7 @@ static gboolean t_new_save_target_appeared(const char *dir)
     CHECK(g_error_matches(error, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE),
           "new target appearance reports external change");
     g_unlink(path);
-    return TRUE;
+    return ok;
 }
 
 static int run_selftests(void)
