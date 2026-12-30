@@ -1307,6 +1307,9 @@ static void cmd_kill_line(Doc *d);
 static void cmd_join_lines(Doc *d);
 static void cmd_trim_trailing(Doc *d);
 static void cmd_complete(Doc *d);
+static void cmd_delete_word_forward(Doc *d);
+static void cmd_delete_word_backward(Doc *d);
+static void cmd_move_word(Doc *d, gint direction);
 static void cmd_change_case(Doc *d, DevEditCaseMode mode);
 static void cmd_sort_lines(Doc *d);
 static void cmd_kill_backward(Doc *d);
@@ -2950,6 +2953,26 @@ static gboolean on_key_press(GtkWidget *w, GdkEventKey *ev, gpointer data)
         gtk_notebook_next_page(GTK_NOTEBOOK(app.notebook));
         return TRUE;
     }
+    GtkWidget *focus = gtk_window_get_focus(GTK_WINDOW(app.window));
+    if (focus != NULL && GTK_IS_TEXT_VIEW(focus) && mods == GDK_CONTROL_MASK) {
+        Doc *d = current_doc();
+        if (ev->keyval == GDK_KEY_Delete) {
+            if (d) cmd_delete_word_forward(d);
+            return TRUE;
+        }
+        if (ev->keyval == GDK_KEY_BackSpace) {
+            if (d) cmd_delete_word_backward(d);
+            return TRUE;
+        }
+        if (ev->keyval == GDK_KEY_Left) {
+            if (d) cmd_move_word(d, -1);
+            return TRUE;
+        }
+        if (ev->keyval == GDK_KEY_Right) {
+            if (d) cmd_move_word(d, +1);
+            return TRUE;
+        }
+    }
     if (ev->keyval == GDK_KEY_Escape && app.search_bar != NULL &&
         gtk_widget_get_visible(app.search_bar)) {
         search_hide();
@@ -3140,6 +3163,21 @@ static void cmd_join_lines(Doc *d)
 static void cmd_trim_trailing(Doc *d)
 {
     if (!d->io_busy) dev_edit_trim_trailing(GTK_TEXT_BUFFER(d->buffer));
+}
+
+static void cmd_delete_word_forward(Doc *d)
+{
+    if (!d->io_busy) dev_edit_delete_word_forward(GTK_TEXT_BUFFER(d->buffer));
+}
+
+static void cmd_delete_word_backward(Doc *d)
+{
+    if (!d->io_busy) dev_edit_delete_word_backward(GTK_TEXT_BUFFER(d->buffer));
+}
+
+static void cmd_move_word(Doc *d, gint direction)
+{
+    if (!d->io_busy) dev_edit_move_word(GTK_TEXT_BUFFER(d->buffer), direction);
 }
 
 #define COMPLETION_MENU_MAX 30
@@ -3951,6 +3989,8 @@ static void show_shortcuts(void)
         { "Ctrl+K", "Kill line to end" },
         { "Ctrl+J", "Join lines" },
         { "Ctrl+Space", "Word completion" },
+        { "Ctrl+Delete / Ctrl+Backspace", "Delete word forward / backward" },
+        { "Ctrl+Left / Ctrl+Right", "Move by word" },
         { "Ctrl+Enter / Ctrl+Shift+Enter", "Insert line below / above" },
         { "Alt+Up / Alt+Down", "Move line" },
         { "Ctrl+/", "Toggle comment" },
@@ -4025,6 +4065,10 @@ static void p_kill_line(void)  { Doc *d = current_doc(); if (d) cmd_kill_line(d)
 static void p_join_lines(void) { Doc *d = current_doc(); if (d) cmd_join_lines(d); }
 static void p_trim_trailing(void){ Doc *d = current_doc(); if (d) cmd_trim_trailing(d); }
 static void p_complete(void)   { Doc *d = current_doc(); if (d) cmd_complete(d); }
+static void p_del_word_fwd(void)  { Doc *d = current_doc(); if (d) cmd_delete_word_forward(d); }
+static void p_del_word_back(void) { Doc *d = current_doc(); if (d) cmd_delete_word_backward(d); }
+static void p_word_left(void)  { Doc *d = current_doc(); if (d) cmd_move_word(d, -1); }
+static void p_word_right(void) { Doc *d = current_doc(); if (d) cmd_move_word(d, +1); }
 static void p_fullscreen(void) { on_fullscreen(NULL, NULL); }
 static void p_upper(void)   { Doc *d = current_doc(); if (d) cmd_change_case(d, DEV_EDIT_CASE_UPPER); }
 static void p_lower(void)   { Doc *d = current_doc(); if (d) cmd_change_case(d, DEV_EDIT_CASE_LOWER); }
@@ -4086,6 +4130,10 @@ static const PaletteCmd palette_cmds[] = {
     { "Join Lines",          "Edit",   "Ctrl+J", p_join_lines },
     { "Trim Trailing Whitespace", "Edit", "", p_trim_trailing },
     { "Word Completion",     "Edit",   "Ctrl+Space",   p_complete },
+    { "Delete Word Forward", "Edit",   "Ctrl+Delete",  p_del_word_fwd },
+    { "Delete Word Backward","Edit",   "Ctrl+Backspace", p_del_word_back },
+    { "Move Word Left",      "Edit",   "Ctrl+Left",    p_word_left },
+    { "Move Word Right",     "Edit",   "Ctrl+Right",   p_word_right },
     { "Convert to UPPERCASE", "Edit", "", p_upper },
     { "Convert to lowercase", "Edit", "", p_lower },
     { "Convert to Title Case", "Edit", "", p_title },
@@ -4387,6 +4435,8 @@ static void cb_kill_line(GtkWidget *w, gpointer d)  { (void)w; (void)d; Doc *doc
 static void cb_join_lines(GtkWidget *w, gpointer d) { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_join_lines(doc); }
 static void cb_trim_trailing(GtkWidget *w, gpointer d){ (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_trim_trailing(doc); }
 static void cb_complete(GtkWidget *w, gpointer d)     { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_complete(doc); }
+static void cb_del_word_fwd(GtkWidget *w, gpointer d) { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_delete_word_forward(doc); }
+static void cb_del_word_back(GtkWidget *w, gpointer d){ (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_delete_word_backward(doc); }
 static void cb_upper(GtkWidget *w, gpointer d)        { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_change_case(doc, DEV_EDIT_CASE_UPPER); }
 static void cb_lower(GtkWidget *w, gpointer d)        { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_change_case(doc, DEV_EDIT_CASE_LOWER); }
 static void cb_title(GtkWidget *w, gpointer d)        { (void)w; (void)d; Doc *doc = current_doc(); if (doc) cmd_change_case(doc, DEV_EDIT_CASE_TITLE); }
@@ -4876,6 +4926,10 @@ static void build_ui(void)
                   G_CALLBACK(cb_trim_trailing), NULL);
     add_menu_item(edit_menu, "Word Completio_n", GDK_KEY_space, GDK_CONTROL_MASK,
                   G_CALLBACK(cb_complete), NULL);
+    add_menu_item(edit_menu, "Delete Word For_ward", GDK_KEY_Delete, GDK_CONTROL_MASK,
+                  G_CALLBACK(cb_del_word_fwd), NULL);
+    add_menu_item(edit_menu, "Delete Word Back_ward", GDK_KEY_BackSpace, GDK_CONTROL_MASK,
+                  G_CALLBACK(cb_del_word_back), NULL);
     add_menu_item(edit_menu, "Convert to _UPPERCASE", 0, 0, G_CALLBACK(cb_upper), NULL);
     add_menu_item(edit_menu, "Convert to _lowercase", 0, 0, G_CALLBACK(cb_lower), NULL);
     add_menu_item(edit_menu, "Convert to _Title Case", 0, 0, G_CALLBACK(cb_title), NULL);

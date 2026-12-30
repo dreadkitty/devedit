@@ -13,6 +13,8 @@ networking, no shell execution, no telemetry.
 - Find & replace with whole-word and regular-expression modes
 - Quick Open (Ctrl+P) and a command palette (Ctrl+Shift+P)
 - Word completion (Ctrl+Space) with candidates from the open document
+- Word-wise editing: Ctrl+Left/Right to move by word, Ctrl+Delete and
+  Ctrl+Backspace to delete words
 - Bookmarks for quick navigation (F2 to toggle, F2 again to remove)
 - Safe file I/O: atomic saves, external-change detection, permission and
   ownership preservation, optional backups

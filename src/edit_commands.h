@@ -52,4 +52,22 @@ gboolean dev_edit_kill_line_backward(GtkTextBuffer *buffer);
  * FALSE when no match exists. */
 gboolean dev_edit_find_matching_bracket(GtkTextBuffer *buffer, GtkTextIter *match);
 
+/* Delete from the cursor to the end of the current word. When the cursor is
+ * not inside a word, deletes following whitespace and then the next word.
+ * Deletes the current selection when there is one. Returns FALSE when there
+ * is nothing to delete. */
+gboolean dev_edit_delete_word_forward(GtkTextBuffer *buffer);
+
+/* Delete from the start of the current or previous word to the cursor. When
+ * the cursor is not right after a word, deletes preceding whitespace and
+ * then the previous word. Deletes the current selection when there is one.
+ * Returns FALSE when there is nothing to delete. */
+gboolean dev_edit_delete_word_backward(GtkTextBuffer *buffer);
+
+/* Move the cursor (insert mark) by one word. Forward moves to the end of the
+ * current word, or past following non-word characters to the end of the next
+ * word. Backward is the mirror image, stopping at word starts. Words are runs
+ * of alphanumeric or underscore characters. */
+void dev_edit_move_word(GtkTextBuffer *buffer, gint direction);
+
 #endif

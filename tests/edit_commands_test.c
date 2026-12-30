@@ -290,6 +290,88 @@ static void test_match_bracket(void)
     g_object_unref(b);
 }
 
+static gint cursor_off(GtkTextBuffer *b)
+{
+    GtkTextIter it;
+    gtk_text_buffer_get_iter_at_mark(b, &it, gtk_text_buffer_get_insert(b));
+    return gtk_text_iter_get_offset(&it);
+}
+
+static void test_word_commands(void)
+{
+    GtkTextBuffer *b = make_buffer("foo bar baz");
+
+    place_cursor_offset(b, 1);
+    CHECK(dev_edit_delete_word_forward(b), "delete word forward inside word");
+    expect_text(b, "f bar baz", "delete to end of current word");
+    CHECK(cursor_off(b) == 1, "cursor stays at delete start");
+    g_object_unref(b);
+
+    b = make_buffer("foo bar baz");
+    place_cursor_offset(b, 3);
+    CHECK(dev_edit_delete_word_forward(b), "delete word forward at word end");
+    expect_text(b, "foo baz", "delete whitespace and next word");
+    g_object_unref(b);
+
+    b = make_buffer("foo");
+    place_cursor_offset(b, 3);
+    CHECK(!dev_edit_delete_word_forward(b), "delete word forward at end is FALSE");
+    expect_text(b, "foo", "delete word forward at end is a no-op");
+    g_object_unref(b);
+
+    b = make_buffer("foo bar");
+    place_cursor_offset(b, 7);
+    CHECK(dev_edit_delete_word_backward(b), "delete word backward inside word");
+    expect_text(b, "foo ", "delete to start of current word");
+    CHECK(cursor_off(b) == 4, "cursor at word start");
+    g_object_unref(b);
+
+    b = make_buffer("foo bar");
+    place_cursor_offset(b, 4);
+    CHECK(dev_edit_delete_word_backward(b), "delete word backward after space");
+    expect_text(b, "bar", "delete whitespace and previous word");
+    CHECK(cursor_off(b) == 0, "cursor at buffer start");
+    g_object_unref(b);
+
+    b = make_buffer("foo");
+    place_cursor_offset(b, 0);
+    CHECK(!dev_edit_delete_word_backward(b), "delete word backward at start is FALSE");
+    g_object_unref(b);
+
+    b = make_buffer("foo bar baz");
+    GtkTextIter s, e;
+    gtk_text_buffer_get_iter_at_offset(b, &s, 4);
+    gtk_text_buffer_get_iter_at_offset(b, &e, 7);
+    gtk_text_buffer_select_range(b, &s, &e);
+    CHECK(dev_edit_delete_word_forward(b), "delete word forward deletes selection");
+    expect_text(b, "foo  baz", "selection deleted");
+    g_object_unref(b);
+
+    b = make_buffer("foo bar baz");
+    place_cursor_offset(b, 0);
+    dev_edit_move_word(b, +1);
+    CHECK(cursor_off(b) == 3, "move word right to end of current word");
+    dev_edit_move_word(b, +1);
+    CHECK(cursor_off(b) == 7, "move word right to end of next word");
+    dev_edit_move_word(b, +1);
+    CHECK(cursor_off(b) == 11, "move word right to end of buffer");
+    dev_edit_move_word(b, +1);
+    CHECK(cursor_off(b) == 11, "move word right at end stays");
+    g_object_unref(b);
+
+    b = make_buffer("foo bar baz");
+    place_cursor_offset(b, 11);
+    dev_edit_move_word(b, -1);
+    CHECK(cursor_off(b) == 8, "move word left to start of current word");
+    dev_edit_move_word(b, -1);
+    CHECK(cursor_off(b) == 4, "move word left to start of previous word");
+    dev_edit_move_word(b, -1);
+    CHECK(cursor_off(b) == 0, "move word left to buffer start");
+    dev_edit_move_word(b, -1);
+    CHECK(cursor_off(b) == 0, "move word left at start stays");
+    g_object_unref(b);
+}
+
 int main(int argc, char **argv)
 {
     if (!gtk_init_check(&argc, &argv)) return 77;
@@ -302,6 +384,7 @@ int main(int argc, char **argv)
     test_sort_lines();
     test_kill_line_backward();
     test_match_bracket();
+    test_word_commands();
     if (failures == 0) g_print("edit-commands: all tests passed\n");
     return failures == 0 ? 0 : 1;
 }
