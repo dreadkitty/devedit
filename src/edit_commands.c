@@ -557,12 +557,19 @@ gboolean dev_edit_delete_word_forward(GtkTextBuffer *buffer)
         while (!gtk_text_iter_is_end(&end) &&
                word_char(gtk_text_iter_get_char(&end)))
             gtk_text_iter_forward_char(&end);
-    } else {
+    } else if (g_unichar_isspace(gtk_text_iter_get_char(&end))) {
         while (!gtk_text_iter_is_end(&end) &&
                g_unichar_isspace(gtk_text_iter_get_char(&end)))
             gtk_text_iter_forward_char(&end);
         while (!gtk_text_iter_is_end(&end) &&
                word_char(gtk_text_iter_get_char(&end)))
+            gtk_text_iter_forward_char(&end);
+    } else {
+        /* Ctrl+Delete on punctuation should remove the punctuation run,
+         * rather than becoming a surprising no-op. */
+        while (!gtk_text_iter_is_end(&end) &&
+               !g_unichar_isspace(gtk_text_iter_get_char(&end)) &&
+               !word_char(gtk_text_iter_get_char(&end)))
             gtk_text_iter_forward_char(&end);
     }
     if (gtk_text_iter_equal(&start, &end)) return FALSE;
@@ -582,12 +589,19 @@ gboolean dev_edit_delete_word_backward(GtkTextBuffer *buffer)
         while (!gtk_text_iter_is_start(&start) &&
                word_char(char_before(&start)))
             gtk_text_iter_backward_char(&start);
-    } else {
+    } else if (g_unichar_isspace(char_before(&start))) {
         while (!gtk_text_iter_is_start(&start) &&
                g_unichar_isspace(char_before(&start)))
             gtk_text_iter_backward_char(&start);
         while (!gtk_text_iter_is_start(&start) &&
                word_char(char_before(&start)))
+            gtk_text_iter_backward_char(&start);
+    } else {
+        /* Ctrl+Backspace on punctuation removes the preceding punctuation
+         * run, matching the forward-delete behavior. */
+        while (!gtk_text_iter_is_start(&start) &&
+               !g_unichar_isspace(char_before(&start)) &&
+               !word_char(char_before(&start)))
             gtk_text_iter_backward_char(&start);
     }
     if (gtk_text_iter_equal(&start, &end)) return FALSE;
