@@ -27,6 +27,21 @@ devedit = executable('devedit',
 
 test('selftest', devedit, args: '--selftest')
 
+# Deterministic mid-save replacement race: an LD_PRELOAD shim swaps the save
+# target's inode during the temporary file's fsync. The race selftest skips
+# unless DEVEDIT_RACE_TEST is set, so the plain selftest run is unaffected.
+dl_dep = meson.get_compiler('c').find_library('dl', required: false)
+
+save_race_preload = shared_library('save-race-preload',
+  sources: files('tests/save_race_preload.c'),
+  dependencies: dl_dep,
+  install: false,
+)
+
+test('save-race', devedit, args: '--selftest',
+  env: ['LD_PRELOAD=' + save_race_preload.full_path(), 'DEVEDIT_RACE_TEST=1'],
+  timeout: 60)
+
 edit_commands_test = executable('edit-commands-test',
   sources: files('tests/edit_commands_test.c', 'src/edit_commands.c'),
   dependencies: deps,
