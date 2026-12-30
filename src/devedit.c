@@ -2475,6 +2475,13 @@ static void start_save(Doc *d, const char *target, gboolean is_as,
         if (cb != NULL) cb(d, FALSE, cb_data);
         return;
     }
+    /* Read-only documents may be exported with Save As, but must never
+     * overwrite their original path through Save, Save All, or auto-save. */
+    if (d->read_only && !is_as) {
+        show_transient_message("Read-only document: saving in place is disabled");
+        if (cb != NULL) cb(d, FALSE, cb_data);
+        return;
+    }
     if (app.split_doc == d) close_split();
     GtkTextIter s, e;
     gtk_text_buffer_get_bounds(GTK_TEXT_BUFFER(d->buffer), &s, &e);
@@ -2954,7 +2961,7 @@ static gboolean auto_save_tick(gpointer data)
     for (gint i = 0; i < n; i++) {
         GtkWidget *page = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app.notebook), i);
         Doc *d = g_object_get_data(G_OBJECT(page), "devedit-doc");
-        if (d == NULL || d->detached || d->io_busy || d->path == NULL) continue;
+        if (d == NULL || d->detached || d->read_only || d->io_busy || d->path == NULL) continue;
         if (!gtk_text_buffer_get_modified(GTK_TEXT_BUFFER(d->buffer))) continue;
         d->auto_save_attempt = TRUE;
         start_save(d, d->path, FALSE, NULL, NULL);
@@ -3237,7 +3244,7 @@ static void save_all_step(SaveAllCtx *ctx)
     while (ctx->remaining != NULL) {
         Doc *d = ctx->remaining->data;
         ctx->remaining = g_list_delete_link(ctx->remaining, ctx->remaining);
-        if (d->detached || !gtk_text_buffer_get_modified(GTK_TEXT_BUFFER(d->buffer))) {
+        if (d->detached || d->read_only || !gtk_text_buffer_get_modified(GTK_TEXT_BUFFER(d->buffer))) {
             doc_unref(d);
             continue;
         }
