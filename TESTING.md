@@ -33,6 +33,8 @@ zero failures. If a display is available, `./build/devedit` launches the GUI.
 - [ ] Open two or more files; switch tabs and use split view.
 - [ ] Check syntax highlighting, line numbers, current-line highlight, and
       right-margin toggles.
+- [ ] Confirm indentation guides align with nested spaces and tabs; toggle them
+      from View and Preferences, then restart to verify the setting persists.
 - [ ] On a fresh profile, confirm word wrap is enabled by default; turn it off,
       restart, and confirm the explicit off preference is preserved.
 - [ ] Try Find, Find/Replace, Quick Open (Ctrl+P), and the command palette
