@@ -197,6 +197,48 @@ static void test_search(void)
     g_free(dir);
 }
 
+static void test_search_scan_limit(void)
+{
+    g_autoptr(GError) error = NULL;
+    gchar *dir = g_dir_make_tmp("devedit-ps-depth-XXXXXX", &error);
+    CHECK(dir != NULL, "create deep-scan temp dir");
+    if (dir == NULL) return;
+    GPtrArray *dirs = g_ptr_array_new_with_free_func(g_free);
+    gchar *current = g_strdup(dir);
+    for (guint i = 0; i < 40; i++) {
+        gchar *next = g_build_filename(current, "nested", NULL);
+        CHECK(g_mkdir(next, 0700) == 0, "create nested directory");
+        g_ptr_array_add(dirs, next);
+        g_free(current);
+        current = g_strdup(next);
+    }
+    g_autofree gchar *deep_file = g_build_filename(current, "deep.txt", NULL);
+    CHECK(g_file_set_contents(deep_file, "deepneedle\n", -1, &error),
+          "write file beyond scan depth");
+    g_free(current);
+
+    GtkWidget *panel = devedit_project_search_new(NULL, NULL);
+    g_object_ref_sink(panel);
+    devedit_project_search_set_root(panel, dir);
+    GtkWidget *entry = find_by_type(panel, GTK_TYPE_ENTRY);
+    CHECK(entry != NULL, "find deep-scan search entry");
+    gtk_entry_set_text(GTK_ENTRY(entry), "deepneedle");
+    CHECK(wait_for_results(panel), "deep-scan search completed");
+    GtkWidget *status = find_status(panel);
+    CHECK(status != NULL &&
+          strstr(gtk_label_get_text(GTK_LABEL(status)), "workspace scan limit reached") != NULL,
+          "depth-limited search explains that the scan was incomplete");
+    gtk_widget_destroy(panel);
+    g_object_unref(panel);
+
+    g_unlink(deep_file);
+    for (guint i = dirs->len; i > 0; i--)
+        g_rmdir(g_ptr_array_index(dirs, i - 1));
+    g_ptr_array_unref(dirs);
+    g_rmdir(dir);
+    g_free(dir);
+}
+
 static void test_search_edges(void)
 {
     g_autoptr(GError) error = NULL;
@@ -423,6 +465,7 @@ int main(int argc, char **argv)
     if (!gtk_init_check(&argc, &argv)) return 77;
     test_search();
     test_search_edges();
+    test_search_scan_limit();
     test_replace_text();
     test_replace_file();
     if (failures == 0) g_print("project-search: all tests passed\n");
