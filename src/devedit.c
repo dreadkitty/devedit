@@ -365,8 +365,17 @@ static gboolean recheck_save_target(const SaveRequest *req, const struct stat *s
                                     gboolean exists, gboolean backup_linked,
                                     GError **error)
 {
-    if (!exists)
-        return save_target_still_absent(req->path, error);
+    if (!exists) {
+        struct stat appeared;
+        if (lstat(req->path, &appeared) == 0) {
+            g_set_error(error, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE,
+                        "File was created by another program: %s", req->path);
+            return FALSE;
+        }
+        if (errno == ENOENT) return TRUE;
+        set_errno_error(error, errno, "Cannot re-stat new save target", req->path);
+        return FALSE;
+    }
 
     struct stat st2;
     if (lstat(req->path, &st2) != 0) {
