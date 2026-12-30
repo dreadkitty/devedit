@@ -17,6 +17,7 @@ networking, no shell execution, no telemetry.
 - Word-wise editing: Ctrl+Left/Right to move by word, Ctrl+Delete and
   Ctrl+Backspace to delete words
 - Bookmarks for quick navigation (F2 to toggle, F2 again to remove)
+- Per-document indent mode (Spaces/Tab and width) selectable from the status bar
 - Safe file I/O: atomic saves, external-change detection, permission and
   ownership preservation, optional backups
 - Encoding and line-ending preservation: UTF-8 (with/without BOM), UTF-16
