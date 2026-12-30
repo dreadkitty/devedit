@@ -1245,6 +1245,7 @@ struct _Doc {
     guint64 nlink;
     gint jump_line;
     gboolean force_mtime_once, allow_hardlink_once, save_is_as;
+    gboolean auto_save_attempt;
     gchar *save_target;
     SaveDoneCb save_cb;
     gpointer save_cb_data;
@@ -2215,6 +2216,7 @@ static void finish_save_attempt(Doc *d)
     d->save_target = NULL;
     d->save_cb = NULL;
     d->save_cb_data = NULL;
+    d->auto_save_attempt = FALSE;
     if (!d->detached) {
         gtk_text_view_set_editable(GTK_TEXT_VIEW(d->view), TRUE);
         update_tab_label(d);
@@ -2252,32 +2254,43 @@ static void save_done_cb(GObject *source, GAsyncResult *result, gpointer data)
         }
     } else if (!d->detached &&
                !g_error_matches(err, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
-        gboolean retry = FALSE;
-        if (g_error_matches(err, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE)) {
-            g_autofree gchar *sec = g_strdup_printf(
-                "%s\nAnother program changed this file since it was opened or saved. "
-                "Overwrite it?", d->save_target);
-            retry = confirm_dialog("File changed on disk", sec, "_Overwrite");
-            if (retry) d->force_mtime_once = TRUE;
-        } else if (g_error_matches(err, DEVEDIT_ERROR, DEV_ERR_HARDLINK)) {
-            g_autofree gchar *sec = g_strdup_printf(
-                "%s\nThis file has multiple hard links. Saving atomically detaches this "
-                "name from the shared inode; the other links keep the old content. "
-                "Continue?", d->save_target);
-            retry = confirm_dialog("Multiple hard links", sec, "_Save anyway");
-            if (retry) d->allow_hardlink_once = TRUE;
+        if (d->auto_save_attempt) {
+            if (g_error_matches(err, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE)) {
+                show_transient_message("Auto-save skipped: file changed on disk");
+            } else if (g_error_matches(err, DEVEDIT_ERROR, DEV_ERR_HARDLINK)) {
+                show_transient_message("Auto-save skipped: file has multiple hard links");
+            } else {
+                g_autofree gchar *msg = g_strdup_printf("Auto-save failed: %s", err->message);
+                show_transient_message(msg);
+            }
         } else {
-            g_autofree gchar *sec = g_strdup_printf("%s\n%s", d->save_target, err->message);
-            show_error_dialog("Could not save file", sec);
-        }
-        if (retry && !d->detached) {
-            g_autofree gchar *target = g_strdup(d->save_target);
-            gboolean is_as = d->save_is_as;
-            SaveDoneCb cb = d->save_cb;
-            gpointer cd = d->save_cb_data;
-            finish_save_attempt(d);
-            start_save(d, target, is_as, cb, cd);
-            return;
+            gboolean retry = FALSE;
+            if (g_error_matches(err, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE)) {
+                g_autofree gchar *sec = g_strdup_printf(
+                    "%s\nAnother program changed this file since it was opened or saved. "
+                    "Overwrite it?", d->save_target);
+                retry = confirm_dialog("File changed on disk", sec, "_Overwrite");
+                if (retry) d->force_mtime_once = TRUE;
+            } else if (g_error_matches(err, DEVEDIT_ERROR, DEV_ERR_HARDLINK)) {
+                g_autofree gchar *sec = g_strdup_printf(
+                    "%s\nThis file has multiple hard links. Saving atomically detaches this "
+                    "name from the shared inode; the other links keep the old content. "
+                    "Continue?", d->save_target);
+                retry = confirm_dialog("Multiple hard links", sec, "_Save anyway");
+                if (retry) d->allow_hardlink_once = TRUE;
+            } else {
+                g_autofree gchar *sec = g_strdup_printf("%s\n%s", d->save_target, err->message);
+                show_error_dialog("Could not save file", sec);
+            }
+            if (retry && !d->detached) {
+                g_autofree gchar *target = g_strdup(d->save_target);
+                gboolean is_as = d->save_is_as;
+                SaveDoneCb cb = d->save_cb;
+                gpointer cd = d->save_cb_data;
+                finish_save_attempt(d);
+                start_save(d, target, is_as, cb, cd);
+                return;
+            }
         }
     }
     SaveDoneCb cb = d->save_cb;
@@ -2683,6 +2696,7 @@ static gboolean auto_save_tick(gpointer data)
         Doc *d = g_object_get_data(G_OBJECT(page), "devedit-doc");
         if (d == NULL || d->detached || d->io_busy || d->path == NULL) continue;
         if (!gtk_text_buffer_get_modified(GTK_TEXT_BUFFER(d->buffer))) continue;
+        d->auto_save_attempt = TRUE;
         start_save(d, d->path, FALSE, NULL, NULL);
     }
     return G_SOURCE_CONTINUE;
