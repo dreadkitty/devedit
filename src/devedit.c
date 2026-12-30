@@ -2213,11 +2213,6 @@ static gchar *theme_css(void)
         "window { background-color: %s; color: %s; }\n",
         size, t->bg, t->text);
     g_string_append_printf(s,
-        "menubar { background-color: %s; border-bottom: 1px solid %s; padding: 0; }\n"
-        "menubar > menuitem { color: %s; padding: 6px 12px; border-radius: 0; }\n"
-        "menubar > menuitem:hover { background-color: %s; color: %s; }\n",
-        t->surface, t->border, t->muted, t->overlay, t->text);
-    g_string_append_printf(s,
         "menu { background-color: %s; border: 1px solid %s; padding: 6px; }\n"
         "menu menuitem { color: %s; padding: 6px 12px; border-radius: 6px; }\n"
         "menu menuitem:hover { background-color: %s; color: %s; }\n"
@@ -2338,8 +2333,14 @@ static gchar *theme_css(void)
         ".devedit-topbar { background-color: %s; border-bottom: 1px solid %s; padding: 5px 12px; }\n"
         ".devedit-brand { color: %s; font-size: 12pt; font-weight: 700; }\n"
         ".devedit-topbar button { padding: 3px 9px; border-radius: 6px; }\n"
+        ".devedit-topbar .devedit-menu-button { background-image: none;"
+        " background-color: transparent; border: 1px solid transparent;"
+        " box-shadow: none; padding: 4px 10px; color: %s; }\n"
+        ".devedit-topbar .devedit-menu-button:hover { background-color: %s; color: %s; }\n"
+        ".devedit-topbar .devedit-menu-button:checked { background-color: %s; color: %s; }\n"
         ".devedit-hint { color: %s; font-size: 12pt; }\n",
-        t->surface, t->border, t->accent, t->muted);
+        t->surface, t->border, t->accent, t->text, t->overlay, t->text,
+        t->overlay, t->text, t->muted);
     return g_string_free(s, FALSE);
 }
 
@@ -6063,6 +6064,18 @@ static void build_search_bar(GtkWidget *vbox)
 
 /* ------------------------- main window builder --------------------- */
 
+static void add_header_menu(GtkWidget *header, const char *label,
+                            GtkWidget *menu, const char *tooltip)
+{
+    GtkWidget *btn = gtk_menu_button_new();
+    gtk_button_set_label(GTK_BUTTON(btn), label);
+    gtk_button_set_use_underline(GTK_BUTTON(btn), TRUE);
+    devedit_appearance_add_class(btn, "devedit-menu-button");
+    gtk_widget_set_tooltip_text(btn, tooltip);
+    gtk_menu_button_set_popup(GTK_MENU_BUTTON(btn), menu);
+    gtk_box_pack_start(GTK_BOX(header), btn, FALSE, FALSE, 0);
+}
+
 static void build_ui(void)
 {
     if (saving_docs == NULL)
@@ -6081,13 +6094,15 @@ static void build_ui(void)
     GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_container_add(GTK_CONTAINER(app.window), vbox);
 
-    GtkWidget *menubar = gtk_menu_bar_new();
-    gtk_box_pack_start(GTK_BOX(vbox), menubar, FALSE, FALSE, 0);
+    GtkWidget *header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    devedit_appearance_add_class(header, "devedit-topbar");
+    gtk_box_pack_start(GTK_BOX(vbox), header, FALSE, FALSE, 0);
+    GtkWidget *brand = gtk_label_new("DevEdit");
+    devedit_appearance_add_class(brand, "devedit-brand");
+    gtk_box_pack_start(GTK_BOX(header), brand, FALSE, FALSE, 8);
 
     /* File menu */
-    GtkWidget *file_item = gtk_menu_item_new_with_mnemonic("_File");
     GtkWidget *file_menu = gtk_menu_new();
-    gtk_menu_item_set_submenu(GTK_MENU_ITEM(file_item), file_menu);
     add_menu_item(file_menu, "_New", GDK_KEY_n, GDK_CONTROL_MASK,
                   G_CALLBACK(on_new), NULL);
     add_menu_item(file_menu, "_Open\u2026", GDK_KEY_o, GDK_CONTROL_MASK,
@@ -6124,12 +6139,10 @@ static void build_ui(void)
                   G_CALLBACK(on_close), NULL);
     add_menu_item(file_menu, "_Quit", GDK_KEY_q, GDK_CONTROL_MASK,
                   G_CALLBACK(on_quit), NULL);
-    gtk_menu_shell_append(GTK_MENU_SHELL(menubar), file_item);
+    add_header_menu(header, "_File", file_menu, "File menu");
 
     /* Edit menu */
-    GtkWidget *edit_item = gtk_menu_item_new_with_mnemonic("_Edit");
     GtkWidget *edit_menu = gtk_menu_new();
-    gtk_menu_item_set_submenu(GTK_MENU_ITEM(edit_item), edit_menu);
     add_menu_item(edit_menu, "_Undo", GDK_KEY_z, GDK_CONTROL_MASK,
                   G_CALLBACK(on_undo), NULL);
     GtkWidget *redo_item = add_menu_item(edit_menu, "_Redo", GDK_KEY_y, GDK_CONTROL_MASK,
@@ -6221,12 +6234,10 @@ static void build_ui(void)
                   G_CALLBACK(on_preferences), NULL);
     add_menu_item(edit_menu, "_Command Palette\u2026", GDK_KEY_p,
                   GDK_CONTROL_MASK | GDK_SHIFT_MASK, G_CALLBACK(cb_palette), NULL);
-    gtk_menu_shell_append(GTK_MENU_SHELL(menubar), edit_item);
+    add_header_menu(header, "_Edit", edit_menu, "Edit menu");
 
     /* Search menu */
-    GtkWidget *search_item = gtk_menu_item_new_with_mnemonic("_Search");
     GtkWidget *search_menu = gtk_menu_new();
-    gtk_menu_item_set_submenu(GTK_MENU_ITEM(search_item), search_menu);
     add_menu_item(search_menu, "_Find\u2026", GDK_KEY_f, GDK_CONTROL_MASK,
                   G_CALLBACK(cb_find), NULL);
     add_menu_item(search_menu, "Find and _Replace\u2026", GDK_KEY_h, GDK_CONTROL_MASK,
@@ -6242,12 +6253,10 @@ static void build_ui(void)
     gtk_menu_shell_append(GTK_MENU_SHELL(search_menu), gtk_separator_menu_item_new());
     add_menu_item(search_menu, "_Highlight Word at Cursor", GDK_KEY_F2,
                   GDK_CONTROL_MASK, G_CALLBACK(cb_hl_word), NULL);
-    gtk_menu_shell_append(GTK_MENU_SHELL(menubar), search_item);
+    add_header_menu(header, "_Search", search_menu, "Search menu");
 
     /* View menu */
-    GtkWidget *view_item = gtk_menu_item_new_with_mnemonic("_View");
     GtkWidget *view_menu = gtk_menu_new();
-    gtk_menu_item_set_submenu(GTK_MENU_ITEM(view_item), view_menu);
     GtkWidget *theme_item = gtk_menu_item_new_with_mnemonic("_Themes");
     GtkWidget *theme_menu = gtk_menu_new();
     gtk_menu_item_set_submenu(GTK_MENU_ITEM(theme_item), theme_menu);
@@ -6290,23 +6299,16 @@ static void build_ui(void)
     add_menu_item(view_menu, "_Fullscreen", GDK_KEY_F11, 0,
                   G_CALLBACK(on_fullscreen), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(view_menu), gtk_separator_menu_item_new());
-    gtk_menu_shell_append(GTK_MENU_SHELL(menubar), view_item);
+    add_header_menu(header, "_View", view_menu, "View menu");
 
     /* Help menu */
-    GtkWidget *help_item = gtk_menu_item_new_with_mnemonic("_Help");
     GtkWidget *help_menu = gtk_menu_new();
-    gtk_menu_item_set_submenu(GTK_MENU_ITEM(help_item), help_menu);
     add_menu_item(help_menu, "_Keyboard Shortcuts", GDK_KEY_F1, 0,
                   G_CALLBACK(cb_shortcuts), NULL);
     add_menu_item(help_menu, "_About DevEdit", 0, 0, G_CALLBACK(on_about), NULL);
-    gtk_menu_shell_append(GTK_MENU_SHELL(menubar), help_item);
+    add_header_menu(header, "_Help", help_menu, "Help menu");
 
-    /* Compact header with local workspace actions. */
-    GtkWidget *topbar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    devedit_appearance_add_class(topbar, "devedit-topbar");
-    GtkWidget *brand = gtk_label_new("DevEdit");
-    devedit_appearance_add_class(brand, "devedit-brand");
-    gtk_box_pack_start(GTK_BOX(topbar), brand, FALSE, FALSE, 4);
+    /* Header actions */
     GtkWidget *command_button = gtk_button_new_with_label("Command Palette");
     gtk_button_set_image(GTK_BUTTON(command_button),
         gtk_image_new_from_icon_name("system-run-symbolic", GTK_ICON_SIZE_BUTTON));
@@ -6314,13 +6316,12 @@ static void build_ui(void)
     gtk_widget_set_tooltip_text(command_button, "Command palette (Ctrl+Shift+P)");
     atk_object_set_name(gtk_widget_get_accessible(command_button), "Command Palette");
     g_signal_connect(command_button, "clicked", G_CALLBACK(cb_palette), NULL);
-    gtk_box_pack_end(GTK_BOX(topbar), command_button, FALSE, FALSE, 0);
+    gtk_box_pack_end(GTK_BOX(header), command_button, FALSE, FALSE, 0);
     app.save_btn = gtk_button_new_from_icon_name("document-save-symbolic", GTK_ICON_SIZE_MENU);
     gtk_widget_set_tooltip_text(app.save_btn, "Save (Ctrl+S)");
     atk_object_set_name(gtk_widget_get_accessible(app.save_btn), "Save");
     g_signal_connect(app.save_btn, "clicked", G_CALLBACK(on_save), NULL);
-    gtk_box_pack_end(GTK_BOX(topbar), app.save_btn, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox), topbar, FALSE, FALSE, 0);
+    gtk_box_pack_end(GTK_BOX(header), app.save_btn, FALSE, FALSE, 0);
 
     build_search_bar(vbox);
 
