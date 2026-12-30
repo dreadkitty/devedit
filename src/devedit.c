@@ -420,6 +420,13 @@ static gboolean install_new_target(const char *tmp, const char *path, GError **e
     return FALSE;
 }
 
+static gboolean readonly_save_target_allowed(gboolean read_only, gboolean is_as,
+                                             const gchar *current_path,
+                                             const gchar *target)
+{
+    return !read_only || (is_as && g_strcmp0(current_path, target) != 0);
+}
+
 /* Read-only Save As is an export, not an edit: keep the visible buffer
  * byte-for-byte unchanged instead of applying save-time cleanup in place. */
 static gchar *prepare_save_text(const gchar *text, gboolean preserve_source,
@@ -1316,6 +1323,22 @@ static gboolean t_mid_save_race(const char *dir)
     return ok;
 }
 
+static gboolean t_readonly_save_requires_new_target(const char *dir)
+{
+    (void)dir;
+    const char *name = "read-only Save As requires a different target";
+    gboolean ok = TRUE;
+    CHECK(!readonly_save_target_allowed(TRUE, FALSE, "/tmp/source.txt", "/tmp/source.txt"),
+          "read-only Save is rejected");
+    CHECK(!readonly_save_target_allowed(TRUE, TRUE, "/tmp/source.txt", "/tmp/source.txt"),
+          "read-only Save As cannot overwrite the source path");
+    CHECK(readonly_save_target_allowed(TRUE, TRUE, "/tmp/source.txt", "/tmp/export.txt"),
+          "read-only Save As can export to a different path");
+    CHECK(readonly_save_target_allowed(FALSE, FALSE, "/tmp/source.txt", "/tmp/source.txt"),
+          "editable documents can save in place");
+    return ok;
+}
+
 static int run_selftests(void)
 {
     g_autoptr(GError) e = NULL;
@@ -1331,6 +1354,7 @@ static int run_selftests(void)
         t_bom16be, t_mtime_ok, t_transform, t_word_count, t_mode_special,
         t_save_target_identity, t_new_save_target_no_replace,
         t_overwrite_consent, t_readonly_save_as_preserves_source,
+        t_readonly_save_requires_new_target,
         t_mid_save_race
     };
     int passed = 0, failed = 0;
@@ -2661,8 +2685,10 @@ static void start_save(Doc *d, const char *target, gboolean is_as,
     }
     /* Read-only documents may be exported with Save As, but must never
      * overwrite their original path through Save, Save All, or auto-save. */
-    if (d->read_only && !is_as) {
-        show_transient_message("Read-only document: saving in place is disabled");
+    if (!readonly_save_target_allowed(d->read_only, is_as, d->path, target)) {
+        show_transient_message(is_as
+            ? "Read-only document: choose a different path to export"
+            : "Read-only document: saving in place is disabled");
         if (cb != NULL) cb(d, FALSE, cb_data);
         return;
     }
