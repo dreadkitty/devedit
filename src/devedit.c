@@ -4757,6 +4757,16 @@ static void close_split(void)
     gtk_container_remove(GTK_CONTAINER(app.editor_paned), split);
 }
 
+static gboolean split_sync_guard = FALSE;
+
+static void split_sync_scroll(GtkAdjustment *adj, gpointer data)
+{
+    if (split_sync_guard) return;
+    split_sync_guard = TRUE;
+    gtk_adjustment_set_value(GTK_ADJUSTMENT(data), gtk_adjustment_get_value(adj));
+    split_sync_guard = FALSE;
+}
+
 static void on_close_split(GtkWidget *widget, gpointer data)
 {
     (void)widget; (void)data;
@@ -4794,6 +4804,18 @@ static void on_split(GtkWidget *widget, gpointer data)
     g_signal_connect(view, "key-press-event", G_CALLBACK(on_pair_key), NULL);
     gtk_container_add(GTK_CONTAINER(scroll), view);
     gtk_box_pack_start(GTK_BOX(box), scroll, TRUE, TRUE, 0);
+    GtkWidget *main_scroll = gtk_widget_get_ancestor(d->view, GTK_TYPE_SCROLLED_WINDOW);
+    if (main_scroll != NULL) {
+        GtkAdjustment *main_adj =
+            gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(main_scroll));
+        GtkAdjustment *split_adj =
+            gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll));
+        gtk_adjustment_set_value(split_adj, gtk_adjustment_get_value(main_adj));
+        g_signal_connect_object(main_adj, "value-changed",
+                                G_CALLBACK(split_sync_scroll), split_adj, 0);
+        g_signal_connect_object(split_adj, "value-changed",
+                                G_CALLBACK(split_sync_scroll), main_adj, 0);
+    }
     app.split_scroll = box;
     app.split_doc = d;
     gtk_paned_pack2(GTK_PANED(app.editor_paned), box, TRUE, FALSE);
