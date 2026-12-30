@@ -1934,14 +1934,13 @@ static gboolean on_draw_indent_guides(GtkWidget *widget, cairo_t *cr,
     gtk_text_view_get_visible_rect(view, &visible);
     GtkTextIter line;
     gint line_top = 0;
-    if (!gtk_text_view_get_line_at_y(view, &line, visible.y, &line_top))
-        return FALSE;
+    gtk_text_view_get_line_at_y(view, &line, visible.y, &line_top);
     (void)line_top;
     const gint visible_bottom = visible.y + visible.height;
 
     GdkRGBA guide;
-    if (!gdk_rgba_parse(&guide, cur_theme()->border))
-        return FALSE;
+    gtk_style_context_get_color(gtk_widget_get_style_context(widget),
+                                GTK_STATE_FLAG_NORMAL, &guide);
 
     const guint tab_width = MAX(1u, d->indent_width);
     cairo_save(cr);
