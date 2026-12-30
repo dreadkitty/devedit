@@ -5227,6 +5227,12 @@ static void on_status_choice(GtkMenuItem *item, gpointer data)
     if (d == NULL || d->io_busy) return;
     gint kind = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item), "status-kind")) - 1;
     gint value = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item), "status-value"));
+    /* Encoding and newline choices change what would be written to disk;
+     * a read-only document must never be marked modified through them. */
+    if ((kind == STATUS_ENCODING || kind == STATUS_NEWLINE) && d->read_only) {
+        show_transient_message("Read-only document: encoding and line endings are locked");
+        return;
+    }
     if (kind == STATUS_LANGUAGE) {
         const gchar *id = g_object_get_data(G_OBJECT(item), "language-id");
         GtkSourceLanguage *lang = id && *id
