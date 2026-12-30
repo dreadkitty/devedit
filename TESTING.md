@@ -37,6 +37,10 @@ zero failures. If a display is available, `./build/devedit` launches the GUI.
       from View and Preferences, then restart to verify the setting persists.
 - [ ] On a fresh profile, confirm word wrap is enabled by default; turn it off,
       restart, and confirm the explicit off preference is preserved.
+- [ ] Open Preferences and confirm Editor, Indentation, and Files are separate tabs;
+      change one setting in each tab and verify it persists after restart.
+- [ ] On an empty document, confirm the start hint is visible and disappears
+      when typing; verify the Open Folder and Command Palette topbar actions.
 - [ ] Try Find, Find/Replace, Quick Open (Ctrl+P), and the command palette
       (Ctrl+Shift+P).
 - [ ] Exercise word completion (Ctrl+Space), word-wise movement/deletion, and
