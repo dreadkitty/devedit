@@ -1,4 +1,7 @@
+#define _POSIX_C_SOURCE 200809L
+
 #include <gtk/gtk.h>
+#include <unistd.h>
 #include <glib/gstdio.h>
 
 #include <string.h>
@@ -128,13 +131,21 @@ static void test_search(void)
     g_autofree gchar *sub = g_build_filename(dir, "sub", NULL);
     g_autofree gchar *f1 = g_build_filename(dir, "a.txt", NULL);
     g_autofree gchar *f2 = g_build_filename(sub, "b.txt", NULL);
+    g_autofree gchar *link = g_build_filename(dir, "workspace-link", NULL);
     CHECK(g_mkdir_with_parents(sub, 0700) == 0, "create subdir");
     CHECK(g_file_set_contents(f1, "hello world\nfoo bar\n", -1, &error),
           "write a.txt");
     CHECK(g_file_set_contents(f2, "hello again\n", -1, &error), "write b.txt");
 
+    CHECK(symlink(dir, link) == 0, "create workspace-root symlink");
+
     GtkWidget *panel = devedit_project_search_new(NULL, NULL);
     g_object_ref_sink(panel);
+    devedit_project_search_set_root(panel, link);
+    GtkWidget *status = find_status(panel);
+    CHECK(status != NULL &&
+          strstr(gtk_label_get_text(GTK_LABEL(status)), "Open a folder to search") != NULL,
+          "reject symlink workspace root");
     devedit_project_search_set_root(panel, dir);
     GtkWidget *entry = find_by_type(panel, GTK_TYPE_ENTRY);
     CHECK(entry != NULL, "find search entry");
@@ -178,6 +189,7 @@ static void test_search(void)
     g_object_unref(panel);
     g_unlink(f1);
     g_unlink(f2);
+    g_unlink(link);
     g_rmdir(sub);
     g_rmdir(dir);
     g_free(dir);
