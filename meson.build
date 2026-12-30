@@ -1,0 +1,26 @@
+project('devedit', 'c',
+  version: '0.6.1',
+  license: 'MIT',
+  default_options: ['c_std=c11', 'warning_level=2'])
+
+deps = [
+  dependency('gtk+-3.0'),
+  dependency('gtksourceview-4'),
+  dependency('gio-unix-2.0'),
+]
+
+devedit = executable('devedit',
+  sources: files(
+    'src/devedit.c',
+    'src/appearance.c',
+    'src/document_text.c',
+    'src/edit_commands.c',
+    'src/file_index.c',
+    'src/project_search.c',
+    'src/workspace.c',
+  ),
+  dependencies: deps,
+  install: true,
+)
+
+test('selftest', devedit, args: '--selftest')
