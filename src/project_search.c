@@ -486,9 +486,9 @@ void devedit_project_search_set_root(GtkWidget *panel, const gchar *root)
         ? g_canonicalize_filename(root, NULL) : NULL;
     if (canonical != NULL) {
         GStatBuf st;
-        /* Match the explorer and file index: a symlink cannot define a workspace. */
-        if (g_lstat(canonical, &st) != 0 || !S_ISDIR(st.st_mode))
-            g_clear_pointer(&canonical, g_free);
+        /* Match the explorer and file index: invalid roots must not replace a
+         * previously selected workspace, and symlinks cannot define one. */
+        if (g_lstat(canonical, &st) != 0 || !S_ISDIR(st.st_mode)) return;
     }
     if (g_strcmp0(state->root, canonical) == 0) return;
     cancel_search(state);
