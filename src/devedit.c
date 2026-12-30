@@ -325,6 +325,28 @@ static void append_with_newline(GByteArray *dst, const char *text, gsize len, gi
     }
 }
 
+/* A path can be replaced with a different regular file that happens to
+ * have the same size and timestamps. Metadata checks alone do not detect
+ * that replacement; keep the original filesystem object identity too. */
+static gboolean same_file_identity(const struct stat *a, const struct stat *b)
+{
+    return a != NULL && b != NULL && a->st_dev == b->st_dev &&
+           a->st_ino == b->st_ino;
+}
+
+static gboolean save_target_still_absent(const char *path, GError **error)
+{
+    struct stat st;
+    if (lstat(path, &st) == 0) {
+        g_set_error(error, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE,
+                    "File was created by another program: %s", path);
+        return FALSE;
+    }
+    if (errno == ENOENT) return TRUE;
+    set_errno_error(error, errno, "Cannot re-stat new save target", path);
+    return FALSE;
+}
+
 static void save_thread(GTask *task, gpointer source, gpointer task_data,
                         GCancellable *cancellable)
 {
@@ -497,6 +519,11 @@ static void save_thread(GTask *task, gpointer source, gpointer task_data,
                             req->path);
                 goto fail;
             }
+            if (!same_file_identity(&st, &st2)) {
+                g_set_error(&err, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE,
+                            "File was replaced by another program: %s", req->path);
+                goto fail;
+            }
             if (req->check_mtime &&
                 (stat_sec(&st2) != req->mtime_sec ||
                  (guint64)st2.st_mtim.tv_nsec != req->mtime_nsec ||
@@ -512,6 +539,10 @@ static void save_thread(GTask *task, gpointer source, gpointer task_data,
                 goto fail;
             }
         }
+    } else {
+        /* Do not overwrite a file another process created while this new
+         * document was being written to its temporary file. */
+        if (!save_target_still_absent(req->path, &err)) goto fail;
     }
     if (g_cancellable_set_error_if_cancelled(cancellable, &err)) goto fail;
     if (g_rename(tmpl, req->path) != 0) {
@@ -1069,6 +1100,41 @@ static gboolean t_mode_special(const char *dir)
     return ok;
 }
 
+static gboolean t_save_target_identity(const char *dir)
+{
+    const char *name = "save target replacement detected by inode";
+    gboolean ok = TRUE;
+    g_autofree gchar *original = g_build_filename(dir, "identity-original.txt", NULL);
+    g_autofree gchar *replacement = g_build_filename(dir, "identity-replacement.txt", NULL);
+    struct stat a = {0}, b = {0};
+    CHECK(fixture_write(original, "same\n", 5), "write original target");
+    CHECK(fixture_write(replacement, "same\n", 5), "write replacement target");
+    CHECK(g_stat(original, &a) == 0, "stat original target");
+    CHECK(g_stat(replacement, &b) == 0, "stat replacement target");
+    CHECK(a.st_size == b.st_size, "replacement has matching size");
+    CHECK(!same_file_identity(&a, &b),
+          "different inode is detected even when file metadata can match");
+    CHECK(same_file_identity(&a, &a), "same inode identity is accepted");
+    g_unlink(original);
+    g_unlink(replacement);
+    return ok;
+}
+
+static gboolean t_new_save_target_appeared(const char *dir)
+{
+    const char *name = "new save target appears during save";
+    gboolean ok = TRUE;
+    g_autofree gchar *path = g_build_filename(dir, "appeared-during-save.txt", NULL);
+    g_autoptr(GError) error = NULL;
+    CHECK(save_target_still_absent(path, &error), "nonexistent new target remains available");
+    CHECK(fixture_write(path, "created elsewhere\n", 18), "create target from another process");
+    CHECK(!save_target_still_absent(path, &error), "new target appearance is rejected");
+    CHECK(g_error_matches(error, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE),
+          "new target appearance reports external change");
+    g_unlink(path);
+    return ok;
+}
+
 static int run_selftests(void)
 {
     g_autoptr(GError) e = NULL;
@@ -1081,7 +1147,8 @@ static int run_selftests(void)
         t_lf, t_crlf_nonl, t_cr, t_bom8, t_bom16, t_symlink, t_hardlink,
         t_mode0600, t_rodir, t_badutf8, t_nul, t_empty, t_oversize,
         t_fifo, t_external, t_mixed, t_newfile, t_backup, t_paste_eol,
-        t_bom16be, t_mtime_ok, t_transform, t_word_count, t_mode_special
+        t_bom16be, t_mtime_ok, t_transform, t_word_count, t_mode_special,
+        t_save_target_identity, t_new_save_target_appeared
     };
     int passed = 0, failed = 0;
     for (gsize i = 0; i < G_N_ELEMENTS(tests); i++) {
