@@ -196,10 +196,107 @@ static void test_search(void)
     g_free(dir);
 }
 
+static void test_search_edges(void)
+{
+    g_autoptr(GError) error = NULL;
+    gchar *dir = g_dir_make_tmp("devedit-ps-edges-XXXXXX", &error);
+    CHECK(dir != NULL, "create temp dir");
+    if (dir == NULL) return;
+    g_autofree gchar *sub = g_build_filename(dir, "sub", NULL);
+    g_autofree gchar *f1 = g_build_filename(dir, "a.txt", NULL);
+    g_autofree gchar *f2 = g_build_filename(sub, "b.txt", NULL);
+    g_autofree gchar *dirlink = g_build_filename(dir, "dir-link", NULL);
+    g_autofree gchar *big = g_build_filename(dir, "big.bin", NULL);
+    g_autofree gchar *many = g_build_filename(dir, "many.txt", NULL);
+    CHECK(g_mkdir_with_parents(sub, 0700) == 0, "create subdir");
+    CHECK(g_file_set_contents(f1, "hello world\n", -1, &error), "write a.txt");
+    CHECK(g_file_set_contents(f2, "hello again\n", -1, &error), "write b.txt");
+    CHECK(symlink(sub, dirlink) == 0, "create directory symlink inside root");
+
+    GString *big_content = g_string_new("hello big\n");
+    g_autofree gchar *chunk = g_strnfill(8192, 'x');
+    for (guint i = 0; i < 257; i++) g_string_append(big_content, chunk);
+    CHECK(g_file_set_contents(big, big_content->str, (gssize)big_content->len, &error),
+          "write oversized file");
+    g_string_free(big_content, TRUE);
+
+    GString *many_content = g_string_new(NULL);
+    for (gint i = 0; i < 600; i++)
+        g_string_append_printf(many_content, "needle %d\n", i);
+    CHECK(g_file_set_contents(many, many_content->str, (gssize)many_content->len, &error),
+          "write many-matches file");
+    g_string_free(many_content, TRUE);
+
+    /* Caseless regex matches differently-cased text. */
+    GtkWidget *panel = devedit_project_search_new(NULL, NULL);
+    g_object_ref_sink(panel);
+    devedit_project_search_set_root(panel, dir);
+    GtkWidget *regex_btn = find_toggle_by_label(panel, ".*");
+    CHECK(regex_btn != NULL, "find regex toggle");
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(regex_btn), TRUE);
+    GtkWidget *entry = find_by_type(panel, GTK_TYPE_ENTRY);
+    gtk_entry_set_text(GTK_ENTRY(entry), "HELLO");
+    CHECK(wait_for_results(panel), "caseless regex search completed");
+    GtkWidget *tree = find_by_type(panel, GTK_TYPE_TREE_VIEW);
+    if (tree != NULL) {
+        GtkTreeModel *model = gtk_tree_view_get_model(GTK_TREE_VIEW(tree));
+        CHECK(count_top_rows(model) == 2, "caseless regex grouped into two files");
+        CHECK(count_match_rows(model) == 2, "caseless regex matched two lines");
+    }
+    gtk_widget_destroy(panel);
+    g_object_unref(panel);
+
+    /* Directory symlinks and oversized files are skipped during the scan. */
+    panel = devedit_project_search_new(NULL, NULL);
+    g_object_ref_sink(panel);
+    devedit_project_search_set_root(panel, dir);
+    entry = find_by_type(panel, GTK_TYPE_ENTRY);
+    gtk_entry_set_text(GTK_ENTRY(entry), "hello");
+    CHECK(wait_for_results(panel), "literal search completed");
+    tree = find_by_type(panel, GTK_TYPE_TREE_VIEW);
+    if (tree != NULL) {
+        GtkTreeModel *model = gtk_tree_view_get_model(GTK_TREE_VIEW(tree));
+        CHECK(count_top_rows(model) == 2, "symlink dir and oversized file skipped");
+        CHECK(count_match_rows(model) == 2, "only real files matched");
+    }
+    gtk_widget_destroy(panel);
+    g_object_unref(panel);
+
+    /* Results are capped and the status notes the limit. */
+    panel = devedit_project_search_new(NULL, NULL);
+    g_object_ref_sink(panel);
+    devedit_project_search_set_root(panel, dir);
+    entry = find_by_type(panel, GTK_TYPE_ENTRY);
+    gtk_entry_set_text(GTK_ENTRY(entry), "needle");
+    CHECK(wait_for_results(panel), "capped search completed");
+    tree = find_by_type(panel, GTK_TYPE_TREE_VIEW);
+    if (tree != NULL) {
+        GtkTreeModel *model = gtk_tree_view_get_model(GTK_TREE_VIEW(tree));
+        CHECK(count_top_rows(model) == 1, "capped results in one file");
+        CHECK(count_match_rows(model) == 500, "results capped at 500");
+    }
+    GtkWidget *status = find_status(panel);
+    CHECK(status != NULL &&
+          strstr(gtk_label_get_text(GTK_LABEL(status)), "limit reached") != NULL,
+          "status notes the result limit");
+    gtk_widget_destroy(panel);
+    g_object_unref(panel);
+
+    g_unlink(f1);
+    g_unlink(f2);
+    g_unlink(dirlink);
+    g_unlink(big);
+    g_unlink(many);
+    g_rmdir(sub);
+    g_rmdir(dir);
+    g_free(dir);
+}
+
 int main(int argc, char **argv)
 {
     if (!gtk_init_check(&argc, &argv)) return 77;
     test_search();
+    test_search_edges();
     if (failures == 0) g_print("project-search: all tests passed\n");
     return failures == 0 ? 0 : 1;
 }
