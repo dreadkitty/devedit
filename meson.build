@@ -44,6 +44,15 @@ bookmarks_test = executable('bookmarks-test',
 
 test('bookmarks', bookmarks_test)
 
+project_search_test = executable('project-search-test',
+  sources: files('tests/project_search_test.c', 'src/project_search.c'),
+  dependencies: deps,
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('project-search', project_search_test)
+
 install_data('devedit.desktop',
   install_dir: get_option('datadir') / 'applications')
 install_data('devedit.svg',
