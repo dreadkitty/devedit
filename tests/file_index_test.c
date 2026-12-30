@@ -8,12 +8,12 @@
 static gint failures = 0;
 
 #define CHECK(cond, msg) G_STMT_START { \
-    if (!(cond)) { g_printerr("  [FAIL] %s\\n", msg); failures++; } \
+    if (!(cond)) { g_printerr("  [FAIL] %s\n", msg); failures++; } \
 } G_STMT_END
 
 static gboolean write_file(const gchar *path)
 {
-    return g_file_set_contents(path, "test\\n", -1, NULL);
+    return g_file_set_contents(path, "test\n", -1, NULL);
 }
 
 static gboolean has_suffix(GPtrArray *files, const gchar *suffix)
@@ -128,6 +128,6 @@ int main(void)
 {
     test_collection();
     test_invalid_roots();
-    if (failures == 0) g_print("file-index: all tests passed\\n");
+    if (failures == 0) g_print("file-index: all tests passed\n");
     return failures == 0 ? 0 : 1;
 }
