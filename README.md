@@ -36,8 +36,17 @@ meson compile -C build
 meson test -C build --print-errorlogs
 ```
 
-The test target runs the built-in `--selftest` I/O suite. You can also run
-it directly:
+The Meson test suite runs the built-in `--selftest` I/O checks plus
+focused regression tests for editing commands, bookmarks, project search,
+file indexing, document text helpers, and workspace handling.
+
+For a headless machine, run the suite under a virtual X server:
+
+```sh
+xvfb-run -a meson test -C build --print-errorlogs
+```
+
+You can also run the built-in I/O self-test directly:
 
 ```sh
 ./build/devedit --selftest
