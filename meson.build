@@ -71,6 +71,15 @@ document_text_test = executable('document-text-test',
 
 test('document-text', document_text_test)
 
+workspace_test = executable('workspace-test',
+  sources: files('tests/workspace_test.c', 'src/workspace.c'),
+  dependencies: deps,
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('workspace', workspace_test, protocol: 'exitcode', timeout: 30)
+
 install_data('devedit.desktop',
   install_dir: get_option('datadir') / 'applications')
 install_data('devedit.svg',
