@@ -362,6 +362,7 @@ int main(int argc, char **argv)
     if (!gtk_init_check(&argc, &argv)) return 77;
     test_search();
     test_search_edges();
+    test_search_scan_limit();
     if (failures == 0) g_print("project-search: all tests passed\n");
     return failures == 0 ? 0 : 1;
 }
