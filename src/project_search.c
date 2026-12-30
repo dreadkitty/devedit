@@ -403,6 +403,11 @@ static gboolean replace_file_with_regex(const gchar *path, GRegex *regex,
             return FALSE;
         }
         if (n == 0) break;
+        if ((gsize)n > SEARCH_MAX_FILE_BYTES - bytes->len) {
+            close(fd);
+            if (skipped != NULL) *skipped = TRUE;
+            return FALSE;
+        }
         g_byte_array_append(bytes, chunk, (guint)n);
     }
     close(fd);
