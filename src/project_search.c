@@ -365,6 +365,19 @@ static gchar *canonical_existing_path(const gchar *path)
     return g_canonicalize_filename(path, NULL);
 }
 
+/* Keep snapshot paths under the lexical workspace root used by the
+ * explorer, while resolving both sides to compare through symlinked parents. */
+static gchar *snapshot_path_for_root(const gchar *root, const gchar *path)
+{
+    g_autofree gchar *real_path = canonical_existing_path(path);
+    if (root == NULL) return g_steal_pointer(&real_path);
+    g_autofree gchar *real_root = canonical_existing_path(root);
+    g_autofree gchar *relative = g_file_get_relative_path(
+        g_file_new_for_path(real_root), g_file_new_for_path(real_path));
+    if (relative == NULL) return g_steal_pointer(&real_path);
+    return g_build_filename(root, relative, NULL);
+}
+
 static gboolean stat_same_file(const struct stat *a, const struct stat *b)
 {
     return a->st_dev == b->st_dev && a->st_ino == b->st_ino &&
@@ -977,7 +990,7 @@ void devedit_project_search_set_root(GtkWidget *panel, const gchar *root)
     if (g_strcmp0(state->root, canonical) == 0) return;
     cancel_search(state);
     g_free(state->root);
-    state->root = canonical != NULL ? canonical_existing_path(canonical) : NULL;
+    state->root = g_steal_pointer(&canonical);
     query_changed(NULL, panel);
 }
 
@@ -994,7 +1007,7 @@ void devedit_project_search_set_snapshots(GtkWidget *panel,
         if (snapshots[i].path == NULL || *snapshots[i].path == 0 ||
             snapshots[i].text == NULL) continue;
         SearchSnapshot *copy = g_new0(SearchSnapshot, 1);
-        copy->path = canonical_existing_path(snapshots[i].path);
+        copy->path = snapshot_path_for_root(state->root, snapshots[i].path);
         copy->text = g_strdup(snapshots[i].text);
         g_ptr_array_add(copies, copy);
     }
