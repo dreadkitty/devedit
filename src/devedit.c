@@ -1816,6 +1816,11 @@ static Doc *current_doc(void)
     return g_object_get_data(G_OBJECT(page), "devedit-doc");
 }
 
+static gboolean doc_editable(Doc *d)
+{
+    return d->view != NULL && gtk_text_view_get_editable(GTK_TEXT_VIEW(d->view));
+}
+
 static Doc *find_doc_by_path(const char *path)
 {
     gint n = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook));
@@ -2911,8 +2916,10 @@ static void on_clipboard(GtkWidget *w, gpointer data)
 {
     (void)w;
     Doc *d = current_doc();
-    if (d != NULL && !d->io_busy)
+    if (d != NULL && !d->io_busy) {
+        if (!doc_editable(d) && g_strcmp0(data, "copy-clipboard") != 0) return;
         g_signal_emit_by_name(d->view, (const gchar *)data);
+    }
 }
 
 static void on_about(GtkWidget *w, gpointer data)
@@ -3127,7 +3134,7 @@ static void line_span(Doc *d, gint *l1, gint *l2)
 
 static void cmd_duplicate_line(Doc *d)
 {
-    if (d->io_busy) return;
+    if (d->io_busy || !doc_editable(d)) return;
     GtkTextBuffer *b = GTK_TEXT_BUFFER(d->buffer);
     gint l1, l2;
     line_span(d, &l1, &l2);
@@ -3147,32 +3154,32 @@ static void cmd_duplicate_line(Doc *d)
 
 static void cmd_delete_line(Doc *d)
 {
-    if (!d->io_busy) dev_edit_delete_lines(GTK_TEXT_BUFFER(d->buffer));
+    if (!d->io_busy && doc_editable(d)) dev_edit_delete_lines(GTK_TEXT_BUFFER(d->buffer));
 }
 
 static void cmd_kill_line(Doc *d)
 {
-    if (!d->io_busy) dev_edit_kill_line(GTK_TEXT_BUFFER(d->buffer));
+    if (!d->io_busy && doc_editable(d)) dev_edit_kill_line(GTK_TEXT_BUFFER(d->buffer));
 }
 
 static void cmd_join_lines(Doc *d)
 {
-    if (!d->io_busy) dev_edit_join_lines(GTK_TEXT_BUFFER(d->buffer));
+    if (!d->io_busy && doc_editable(d)) dev_edit_join_lines(GTK_TEXT_BUFFER(d->buffer));
 }
 
 static void cmd_trim_trailing(Doc *d)
 {
-    if (!d->io_busy) dev_edit_trim_trailing(GTK_TEXT_BUFFER(d->buffer));
+    if (!d->io_busy && doc_editable(d)) dev_edit_trim_trailing(GTK_TEXT_BUFFER(d->buffer));
 }
 
 static void cmd_delete_word_forward(Doc *d)
 {
-    if (!d->io_busy) dev_edit_delete_word_forward(GTK_TEXT_BUFFER(d->buffer));
+    if (!d->io_busy && doc_editable(d)) dev_edit_delete_word_forward(GTK_TEXT_BUFFER(d->buffer));
 }
 
 static void cmd_delete_word_backward(Doc *d)
 {
-    if (!d->io_busy) dev_edit_delete_word_backward(GTK_TEXT_BUFFER(d->buffer));
+    if (!d->io_busy && doc_editable(d)) dev_edit_delete_word_backward(GTK_TEXT_BUFFER(d->buffer));
 }
 
 static void cmd_move_word(Doc *d, gint direction)
@@ -3244,17 +3251,17 @@ static void cmd_complete(Doc *d)
 
 static void cmd_change_case(Doc *d, DevEditCaseMode mode)
 {
-    if (!d->io_busy) dev_edit_change_case(GTK_TEXT_BUFFER(d->buffer), mode);
+    if (!d->io_busy && doc_editable(d)) dev_edit_change_case(GTK_TEXT_BUFFER(d->buffer), mode);
 }
 
 static void cmd_sort_lines(Doc *d)
 {
-    if (!d->io_busy) dev_edit_sort_lines(GTK_TEXT_BUFFER(d->buffer));
+    if (!d->io_busy && doc_editable(d)) dev_edit_sort_lines(GTK_TEXT_BUFFER(d->buffer));
 }
 
 static void cmd_kill_backward(Doc *d)
 {
-    if (!d->io_busy) dev_edit_kill_line_backward(GTK_TEXT_BUFFER(d->buffer));
+    if (!d->io_busy && doc_editable(d)) dev_edit_kill_line_backward(GTK_TEXT_BUFFER(d->buffer));
 }
 
 static void cmd_match_bracket(Doc *d)
@@ -3387,7 +3394,7 @@ static void cmd_show_bookmarks(Doc *d)
 
 static void cmd_open_line(Doc *d, gboolean above)
 {
-    if (d->io_busy) return;
+    if (d->io_busy || !doc_editable(d)) return;
     GtkTextBuffer *b = GTK_TEXT_BUFFER(d->buffer);
     GtkTextIter it;
     gtk_text_buffer_get_iter_at_mark(b, &it, gtk_text_buffer_get_insert(b));
@@ -3411,7 +3418,7 @@ static void cmd_open_line(Doc *d, gboolean above)
 
 static void cmd_move_line(Doc *d, gint dir)
 {
-    if (d->io_busy) return;
+    if (d->io_busy || !doc_editable(d)) return;
     dev_edit_move_lines(GTK_TEXT_BUFFER(d->buffer), dir);
     gtk_text_view_scroll_to_mark(GTK_TEXT_VIEW(d->view),
         gtk_text_buffer_get_insert(GTK_TEXT_BUFFER(d->buffer)),
@@ -3420,7 +3427,7 @@ static void cmd_move_line(Doc *d, gint dir)
 
 static void cmd_indent(Doc *d, gboolean unindent)
 {
-    if (d->io_busy) return;
+    if (d->io_busy || !doc_editable(d)) return;
     GtkTextBuffer *b = GTK_TEXT_BUFFER(d->buffer);
     gint l1, l2;
     line_span(d, &l1, &l2);
@@ -3450,7 +3457,7 @@ static void cmd_indent(Doc *d, gboolean unindent)
 
 static void cmd_toggle_comment(Doc *d)
 {
-    if (d->io_busy) return;
+    if (d->io_busy || !doc_editable(d)) return;
     GtkSourceLanguage *lang = gtk_source_buffer_get_language(d->buffer);
     const gchar *marker = lang ?
         gtk_source_language_get_metadata(lang, "line-comment-start") : NULL;
@@ -3916,7 +3923,7 @@ static void search_go(gboolean backward)
 static void search_replace_one(void)
 {
     Doc *d = current_doc();
-    if (d == NULL || d->io_busy) return;
+    if (d == NULL || d->io_busy || !doc_editable(d)) return;
     search_apply_settings();
     const gchar *repl = gtk_entry_get_text(GTK_ENTRY(app.replace_entry));
     GtkTextIter s, e;
@@ -3934,7 +3941,7 @@ static void search_replace_one(void)
 static void search_replace_all(void)
 {
     Doc *d = current_doc();
-    if (d == NULL || d->io_busy) return;
+    if (d == NULL || d->io_busy || !doc_editable(d)) return;
     search_apply_settings();
     const gchar *repl = gtk_entry_get_text(GTK_ENTRY(app.replace_entry));
     g_autoptr(GError) err = NULL;
