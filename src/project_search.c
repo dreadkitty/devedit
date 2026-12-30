@@ -5,6 +5,7 @@
 #include "project_search.h"
 
 #include <string.h>
+#include <stdlib.h>
 #include <errno.h>
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -351,6 +352,19 @@ static void search_worker(GTask *task, gpointer source, gpointer task_data,
     g_task_return_pointer(task, results, results_free);
 }
 
+/* Open documents use realpath-resolved names; workspace roots may have a
+ * symlinked ancestor even when the selected root itself is not a symlink. */
+static gchar *canonical_existing_path(const gchar *path)
+{
+    char *resolved = realpath(path, NULL);
+    if (resolved != NULL) {
+        gchar *copy = g_strdup(resolved);
+        free(resolved);
+        return copy;
+    }
+    return g_canonicalize_filename(path, NULL);
+}
+
 static gboolean stat_same_file(const struct stat *a, const struct stat *b)
 {
     return a->st_dev == b->st_dev && a->st_ino == b->st_ino &&
@@ -469,7 +483,8 @@ static void replace_file(const gchar *path, GRegex *regex, const gchar *repl,
     /* Keep the open-path set stable through the atomic rewrite. Opening or
      * closing a tab updates this set on the UI thread under the same lock. */
     g_mutex_lock(open_paths_lock);
-    if (g_hash_table_contains(open_paths, path)) {
+    g_autofree gchar *canonical = canonical_existing_path(path);
+    if (g_hash_table_contains(open_paths, canonical)) {
         g_mutex_unlock(open_paths_lock);
         results->files_skipped++;
         return;
@@ -982,7 +997,7 @@ void devedit_project_search_set_open_paths(GtkWidget *panel,
     g_hash_table_remove_all(state->open_paths);
     for (gsize i = 0; i < count; i++) {
         if (paths[i] == NULL || *paths[i] == 0) continue;
-        g_hash_table_add(state->open_paths, g_canonicalize_filename(paths[i], NULL));
+        g_hash_table_add(state->open_paths, canonical_existing_path(paths[i]));
     }
     g_mutex_unlock(&state->open_paths_lock);
 }
