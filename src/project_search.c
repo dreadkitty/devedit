@@ -39,6 +39,8 @@ typedef struct {
     GPtrArray *matches;
     guint entries;
     gboolean truncated;
+    gboolean result_cap_reached;
+    gboolean scan_limit_reached;
 } SearchResults;
 
 typedef struct {
@@ -130,6 +132,7 @@ static void search_text(const gchar *path, const gchar *text, gsize length,
             g_ptr_array_add(results->matches, match);
             if (results->matches->len >= SEARCH_MAX_RESULTS) {
                 results->truncated = TRUE;
+                results->result_cap_reached = TRUE;
                 return;
             }
         }
@@ -167,24 +170,30 @@ static void search_directory(const gchar *dir, guint depth, const gchar *needle,
                              SearchResults *results,
                              GCancellable *cancel, GHashTable *snapshots)
 {
-    if (depth >= SEARCH_MAX_DEPTH || g_cancellable_is_cancelled(cancel) ||
-        results->truncated) return;
+    if (g_cancellable_is_cancelled(cancel) || results->result_cap_reached) return;
+    if (depth >= SEARCH_MAX_DEPTH || results->entries >= SEARCH_MAX_ENTRIES) {
+        results->truncated = TRUE;
+        results->scan_limit_reached = TRUE;
+        return;
+    }
     g_autoptr(GDir) directory = g_dir_open(dir, 0, NULL);
     if (directory == NULL) return;
     g_autoptr(GPtrArray) names = g_ptr_array_new_with_free_func(g_free);
     const gchar *name;
     while ((name = g_dir_read_name(directory)) != NULL) {
         if (g_cancellable_is_cancelled(cancel)) return;
-        if (++results->entries > SEARCH_MAX_ENTRIES) {
+        if (results->entries >= SEARCH_MAX_ENTRIES) {
             results->truncated = TRUE;
+            results->scan_limit_reached = TRUE;
             break;
         }
+        results->entries++;
         if (name[0] == '.' || g_str_equal(name, "node_modules")) continue;
         g_ptr_array_add(names, g_strdup(name));
     }
     g_ptr_array_sort(names, compare_names);
     for (guint i = 0; i < names->len && !g_cancellable_is_cancelled(cancel); i++) {
-        if (results->matches->len >= SEARCH_MAX_RESULTS) break;
+        if (results->result_cap_reached) break;
         g_autofree gchar *path = g_build_filename(dir, g_ptr_array_index(names, i), NULL);
         if (g_file_test(path, G_FILE_TEST_IS_SYMLINK)) continue;
         if (g_file_test(path, G_FILE_TEST_IS_DIR))
@@ -193,7 +202,7 @@ static void search_directory(const gchar *dir, guint depth, const gchar *needle,
         else if (!g_hash_table_contains(snapshots, path) &&
                  g_file_test(path, G_FILE_TEST_IS_REGULAR))
             search_file(path, needle, match_case, regex, results, cancel);
-        if (results->truncated) break;
+        if (results->result_cap_reached) break;
     }
 }
 
@@ -234,7 +243,7 @@ static void search_worker(GTask *task, gpointer source, gpointer task_data,
         g_hash_table_add(snapshots, snapshot->path);
         search_text(snapshot->path, snapshot->text, strlen(snapshot->text), needle,
                     request->match_case, regex, results, cancel);
-        if (results->truncated) break;
+        if (results->result_cap_reached) break;
     }
     search_directory(request->root, 0, needle, request->match_case, regex, results,
                      cancel, snapshots);
@@ -308,11 +317,13 @@ static void search_finished(GObject *source, GAsyncResult *result, gpointer data
                            COL_LINE, match->line, -1);
     }
     gtk_tree_view_expand_all(GTK_TREE_VIEW(state->tree));
+    const gchar *limit_note = results->result_cap_reached
+        ? " (500-result display cap)"
+        : results->scan_limit_reached ? " (workspace scan limit reached)" : "";
     g_autofree gchar *summary = results->matches->len == 0
-        ? g_strdup("No matches")
+        ? g_strdup_printf("No matches%s", limit_note)
         : g_strdup_printf("%u lines in %u files%s",
-            results->matches->len, files,
-            results->truncated ? " (500-result display cap)" : "");
+            results->matches->len, files, limit_note);
     gtk_label_set_text(GTK_LABEL(state->status), summary);
     results_free(results);
 }
