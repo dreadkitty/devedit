@@ -13,10 +13,12 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/fs.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #include <glib.h>
@@ -334,17 +336,24 @@ static gboolean same_file_identity(const struct stat *a, const struct stat *b)
            a->st_ino == b->st_ino;
 }
 
-static gboolean save_target_still_absent(const char *path, GError **error)
+/* Install a new file without replacing a path created concurrently. Prefer
+ * Linux renameat2(RENAME_NOREPLACE); use link/unlink where unavailable.
+ * The temporary file lives in the same directory, so both operations stay
+ * on the same filesystem. */
+static int rename_noreplace(const char *old_path, const char *new_path)
 {
-    struct stat st;
-    if (lstat(path, &st) == 0) {
-        g_set_error(error, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE,
-                    "File was created by another program: %s", path);
-        return FALSE;
-    }
-    if (errno == ENOENT) return TRUE;
-    set_errno_error(error, errno, "Cannot re-stat new save target", path);
-    return FALSE;
+#ifdef SYS_renameat2
+    if (syscall(SYS_renameat2, AT_FDCWD, old_path, AT_FDCWD, new_path,
+                RENAME_NOREPLACE) == 0)
+        return 0;
+    if (errno != ENOSYS && errno != EINVAL && errno != EOPNOTSUPP)
+        return -1;
+#endif
+    if (link(old_path, new_path) != 0) return -1;
+    if (unlink(old_path) != 0)
+        g_warning("temporary save link cleanup failed: %s: %s",
+                  old_path, g_strerror(errno));
+    return 0;
 }
 
 static void save_thread(GTask *task, gpointer source, gpointer task_data,
@@ -539,14 +548,15 @@ static void save_thread(GTask *task, gpointer source, gpointer task_data,
                 goto fail;
             }
         }
-    } else {
-        /* Do not overwrite a file another process created while this new
-         * document was being written to its temporary file. */
-        if (!save_target_still_absent(req->path, &err)) goto fail;
     }
     if (g_cancellable_set_error_if_cancelled(cancellable, &err)) goto fail;
-    if (g_rename(tmpl, req->path) != 0) {
-        set_errno_error(&err, errno, "Cannot rename into place", req->path);
+    if (exists) {
+        if (g_rename(tmpl, req->path) != 0) {
+            set_errno_error(&err, errno, "Cannot rename into place", req->path);
+            goto fail;
+        }
+    } else if (rename_noreplace(tmpl, req->path) != 0) {
+        set_errno_error(&err, errno, "Cannot create new save target", req->path);
         goto fail;
     }
     renamed = TRUE;
@@ -1120,17 +1130,34 @@ static gboolean t_save_target_identity(const char *dir)
     return ok;
 }
 
-static gboolean t_new_save_target_appeared(const char *dir)
+static gboolean t_new_save_target_no_replace(const char *dir)
 {
-    const char *name = "new save target appears during save";
+    const char *name = "new save target is installed without replacement";
     gboolean ok = TRUE;
-    g_autofree gchar *path = g_build_filename(dir, "appeared-during-save.txt", NULL);
-    g_autoptr(GError) error = NULL;
-    CHECK(save_target_still_absent(path, &error), "nonexistent new target remains available");
-    CHECK(fixture_write(path, "created elsewhere\n", 18), "create target from another process");
-    CHECK(!save_target_still_absent(path, &error), "new target appearance is rejected");
-    CHECK(g_error_matches(error, DEVEDIT_ERROR, DEV_ERR_EXTERNAL_CHANGE),
-          "new target appearance reports external change");
+    g_autofree gchar *tmp = g_build_filename(dir, "new-save-temp.txt", NULL);
+    g_autofree gchar *path = g_build_filename(dir, "new-save-target.txt", NULL);
+    g_autofree gchar *contents = NULL;
+    gsize length = 0;
+    CHECK(fixture_write(tmp, "ours\n", 5), "write temporary save file");
+    CHECK(fixture_write(path, "theirs\n", 7), "create competing target");
+    errno = 0;
+    CHECK(rename_noreplace(tmp, path) != 0 && errno == EEXIST,
+          "existing target is never replaced");
+    CHECK(g_file_get_contents(path, &contents, &length, NULL),
+          "read competing target");
+    CHECK(g_strcmp0(contents, "theirs\n") == 0,
+          "competing target contents remain unchanged");
+    g_clear_pointer(&contents, g_free);
+    g_unlink(path);
+    CHECK(rename_noreplace(tmp, path) == 0,
+          "new target is installed when destination is absent");
+    CHECK(!g_file_test(tmp, G_FILE_TEST_EXISTS),
+          "temporary path is removed after installation");
+    CHECK(g_file_get_contents(path, &contents, &length, NULL),
+          "read installed target");
+    CHECK(g_strcmp0(contents, "ours\n") == 0,
+          "installed target contains saved data");
+    g_unlink(tmp);
     g_unlink(path);
     return ok;
 }
@@ -1148,7 +1175,7 @@ static int run_selftests(void)
         t_mode0600, t_rodir, t_badutf8, t_nul, t_empty, t_oversize,
         t_fifo, t_external, t_mixed, t_newfile, t_backup, t_paste_eol,
         t_bom16be, t_mtime_ok, t_transform, t_word_count, t_mode_special,
-        t_save_target_identity, t_new_save_target_appeared
+        t_save_target_identity, t_new_save_target_no_replace
     };
     int passed = 0, failed = 0;
     for (gsize i = 0; i < G_N_ELEMENTS(tests); i++) {
