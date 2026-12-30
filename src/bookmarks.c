@@ -41,7 +41,7 @@ gboolean dev_bookmarks_toggle(DevBookmarks *bs)
     }
     GtkTextIter start;
     gtk_text_buffer_get_iter_at_line(bs->buffer, &start, line);
-    GtkTextMark *m = gtk_text_buffer_create_mark(bs->buffer, NULL, &start, TRUE);
+    GtkTextMark *m = gtk_text_buffer_create_mark(bs->buffer, NULL, &start, FALSE);
     g_ptr_array_add(bs->marks, m);
     return TRUE;
 }
