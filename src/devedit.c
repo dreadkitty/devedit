@@ -1583,7 +1583,7 @@ typedef struct {
 } Prefs;
 
 static Prefs prefs = {
-    TRUE, 0, TRUE, TRUE, TRUE, 80u, TRUE, 4u, FALSE, FALSE, TRUE, TRUE, 0,
+    TRUE, 0, TRUE, TRUE, TRUE, 80u, TRUE, 4u, FALSE, TRUE, TRUE, TRUE, 0,
     1100, 750, FALSE, FALSE, FALSE, FALSE
 };
 static gchar *workspace_root;
@@ -1639,7 +1639,7 @@ static void prefs_load(void)
         prefs.insert_spaces   = kf_bool(kf, "insert-spaces", TRUE);
         prefs.tab_width       = kf_uint(kf, "tab-width", 4u, 1u, 16u);
         prefs.whitespace      = kf_bool(kf, "whitespace", FALSE);
-        prefs.wrap            = kf_bool(kf, "wrap", FALSE);
+        prefs.wrap            = kf_bool(kf, "wrap", TRUE);
         prefs.bracket_match   = kf_bool(kf, "bracket-match", TRUE);
         prefs.auto_indent     = kf_bool(kf, "auto-indent", TRUE);
         prefs.font_delta      = kf_int(kf, "font-delta", 0, -5, 24);
