@@ -1934,7 +1934,9 @@ static gboolean on_draw_indent_guides(GtkWidget *widget, cairo_t *cr,
     gtk_text_view_get_visible_rect(view, &visible);
     GtkTextIter line;
     gint line_top = 0;
-    gtk_text_view_get_line_at_y(view, &line, visible.y, &line_top);
+    if (!gtk_text_view_get_line_at_y(view, &line, visible.y, &line_top))
+        return FALSE;
+    (void)line_top;
     const gint visible_bottom = visible.y + visible.height;
 
     GdkRGBA guide;
