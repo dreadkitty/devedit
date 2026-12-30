@@ -38,7 +38,6 @@ typedef struct {
 typedef struct {
     GPtrArray *matches;
     guint entries;
-    gboolean truncated;
     gboolean result_cap_reached;
     gboolean scan_limit_reached;
 } SearchResults;
@@ -131,7 +130,6 @@ static void search_text(const gchar *path, const gchar *text, gsize length,
                 MIN((glong)180, g_utf8_strlen(line_text, -1)));
             g_ptr_array_add(results->matches, match);
             if (results->matches->len >= SEARCH_MAX_RESULTS) {
-                results->truncated = TRUE;
                 results->result_cap_reached = TRUE;
                 return;
             }
@@ -172,7 +170,6 @@ static void search_directory(const gchar *dir, guint depth, const gchar *needle,
 {
     if (g_cancellable_is_cancelled(cancel) || results->result_cap_reached) return;
     if (depth >= SEARCH_MAX_DEPTH || results->entries >= SEARCH_MAX_ENTRIES) {
-        results->truncated = TRUE;
         results->scan_limit_reached = TRUE;
         return;
     }
@@ -183,7 +180,6 @@ static void search_directory(const gchar *dir, guint depth, const gchar *needle,
     while ((name = g_dir_read_name(directory)) != NULL) {
         if (g_cancellable_is_cancelled(cancel)) return;
         if (results->entries >= SEARCH_MAX_ENTRIES) {
-            results->truncated = TRUE;
             results->scan_limit_reached = TRUE;
             break;
         }
