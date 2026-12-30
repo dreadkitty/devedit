@@ -44,6 +44,8 @@
 #define N_THEMES              12
 #define MAX_RECENT            12
 #define MAX_SESSION           64
+#define SESSION_PIN           1
+#define SESSION_READONLY      2
 #define QOPEN_MAX             1500u
 
 #define DEVEDIT_ERROR (devedit_error_quark())
@@ -1063,6 +1065,7 @@ static gint recent_count = 0;
 static gchar *session_paths[MAX_SESSION];
 static gint session_count = 0;
 static gint session_lines[MAX_SESSION];
+static gint session_flags[MAX_SESSION];
 
 static gchar *prefs_path(void)
 {
@@ -1140,6 +1143,12 @@ static void prefs_load(void)
             for (gsize i = 0; i < ln && i < (gsize)session_count; i++)
                 session_lines[i] = (gint)g_ascii_strtoll(llist[i], NULL, 10);
         }
+        gsize fn = 0;
+        g_auto(GStrv) flist = g_key_file_get_string_list(kf, "session", "flags", &fn, NULL);
+        if (flist != NULL) {
+            for (gsize i = 0; i < fn && i < (gsize)session_count; i++)
+                session_flags[i] = (gint)g_ascii_strtoll(flist[i], NULL, 10);
+        }
     }
     g_key_file_free(kf);
 }
@@ -1179,6 +1188,12 @@ static void prefs_save(void)
         session_line_list[i] = g_strdup_printf("%d", session_lines[i]);
     g_key_file_set_string_list(kf, "session", "lines",
                                (const gchar * const *)session_line_list,
+                               (gsize)session_count);
+    g_auto(GStrv) session_flag_list = g_new0(gchar *, session_count + 1);
+    for (gint i = 0; i < session_count; i++)
+        session_flag_list[i] = g_strdup_printf("%d", session_flags[i]);
+    g_key_file_set_string_list(kf, "session", "flags",
+                               (const gchar * const *)session_flag_list,
                                (gsize)session_count);
     gsize len = 0;
     g_autofree gchar *data = g_key_file_to_data(kf, &len, NULL);
@@ -2638,6 +2653,7 @@ typedef struct {
     GList *pending;
     GPtrArray *paths;
     GPtrArray *lines;
+    GPtrArray *flags;
 } QuitCtx;
 
 static void quit_remember(QuitCtx *ctx, Doc *d)
@@ -2648,6 +2664,8 @@ static void quit_remember(QuitCtx *ctx, Doc *d)
     gtk_text_buffer_get_iter_at_mark(GTK_TEXT_BUFFER(d->buffer), &it,
         gtk_text_buffer_get_insert(GTK_TEXT_BUFFER(d->buffer)));
     g_ptr_array_add(ctx->lines, GINT_TO_POINTER(gtk_text_iter_get_line(&it) + 1));
+    gint flags = (d->pinned ? SESSION_PIN : 0) | (d->read_only ? SESSION_READONLY : 0);
+    g_ptr_array_add(ctx->flags, GINT_TO_POINTER(flags));
 }
 
 static void quit_abort(QuitCtx *ctx)
@@ -2657,6 +2675,7 @@ static void quit_abort(QuitCtx *ctx)
     g_list_free(ctx->pending);
     g_ptr_array_unref(ctx->paths);
     g_ptr_array_unref(ctx->lines);
+    g_ptr_array_unref(ctx->flags);
     g_free(ctx);
     app.quitting = FALSE;
     gtk_widget_set_sensitive(app.window, TRUE);
@@ -2715,15 +2734,18 @@ static void quit_step(QuitCtx *ctx)
         g_free(session_paths[i]);
         session_paths[i] = NULL;
         session_lines[i] = 0;
+        session_flags[i] = 0;
     }
     session_count = 0;
     for (guint i = 0; i < ctx->paths->len; i++) {
         session_paths[session_count] = g_strdup(g_ptr_array_index(ctx->paths, i));
         session_lines[session_count] = GPOINTER_TO_INT(g_ptr_array_index(ctx->lines, i));
+        session_flags[session_count] = GPOINTER_TO_INT(g_ptr_array_index(ctx->flags, i));
         session_count++;
     }
     g_ptr_array_unref(ctx->paths);
     g_ptr_array_unref(ctx->lines);
+    g_ptr_array_unref(ctx->flags);
     g_free(ctx);
     gint w = 0, h = 0;
     gtk_window_get_size(GTK_WINDOW(app.window), &w, &h);
@@ -2753,6 +2775,7 @@ static void quit_request(void)
     QuitCtx *ctx = g_new0(QuitCtx, 1);
     ctx->paths = g_ptr_array_new_with_free_func(g_free);
     ctx->lines = g_ptr_array_new();
+    ctx->flags = g_ptr_array_new();
     for (gint i = 0; i < n; i++) {
         GtkWidget *page = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app.notebook), i);
         Doc *d = g_object_get_data(G_OBJECT(page), "devedit-doc");
@@ -5508,8 +5531,16 @@ int main(int argc, char **argv)
         opened_any = TRUE;
     }
     if (!opened_any && session_count > 0) {
-        for (gint i = 0; i < session_count; i++)
+        for (gint i = 0; i < session_count; i++) {
             open_file_flow(session_paths[i], session_lines[i]);
+            Doc *d = find_doc_by_path(session_paths[i]);
+            if (d == NULL) continue;
+            d->pinned = (session_flags[i] & SESSION_PIN) != 0;
+            d->read_only = (session_flags[i] & SESSION_READONLY) != 0;
+            update_tab_label(d);
+            if (!d->io_busy)
+                gtk_text_view_set_editable(GTK_TEXT_VIEW(d->view), !d->read_only);
+        }
     }
     if (gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook)) == 0)
         new_untitled();
