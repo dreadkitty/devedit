@@ -1,6 +1,8 @@
 #include "workspace.h"
 
+#include <glib/gstdio.h>
 #include <string.h>
+#include <sys/stat.h>
 
 enum {
     COL_NAME,
@@ -299,7 +301,12 @@ void workspace_explorer_set_root(WorkspaceExplorer *explorer, const gchar *root)
     if (explorer == NULL) return;
     g_autofree gchar *canonical = root != NULL && *root != '\0'
         ? g_canonicalize_filename(root, NULL) : NULL;
-    if (canonical != NULL && !g_file_test(canonical, G_FILE_TEST_IS_DIR)) return;
+    if (canonical != NULL) {
+        GStatBuf st;
+        /* Keep the explorer's root policy aligned with the file index: never
+         * accept a symlink as the workspace boundary. */
+        if (g_lstat(canonical, &st) != 0 || !S_ISDIR(st.st_mode)) return;
+    }
     if (g_strcmp0(explorer->root, canonical) == 0) return;
     g_free(explorer->root);
     explorer->root = g_steal_pointer(&canonical);
