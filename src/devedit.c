@@ -3677,9 +3677,10 @@ static void cmd_move_word(Doc *d, gint direction)
 
 static void cb_completion_pick(GtkWidget *item, gpointer word)
 {
-    (void)item;
-    Doc *d = current_doc();
-    if (d != NULL && !d->io_busy)
+    GtkWidget *menu = gtk_widget_get_ancestor(item, GTK_TYPE_MENU);
+    Doc *d = menu != NULL
+        ? g_object_get_data(G_OBJECT(menu), "completion-doc") : NULL;
+    if (d != NULL && !d->detached && !d->io_busy && doc_editable(d))
         dev_completion_apply(GTK_TEXT_BUFFER(d->buffer), (const gchar *)word);
 }
 
@@ -3712,6 +3713,8 @@ static void cmd_complete(Doc *d)
         return;
     }
     GtkWidget *menu = gtk_menu_new();
+    g_object_set_data_full(G_OBJECT(menu), "completion-doc", doc_ref(d),
+                            (GDestroyNotify)doc_unref);
     g_object_set_data_full(G_OBJECT(menu), "completion-candidates",
                            candidates, (GDestroyNotify)g_strfreev);
     guint n = 0;
