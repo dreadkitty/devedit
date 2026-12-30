@@ -13,6 +13,8 @@ networking, no shell execution, no telemetry.
   with pinned and read-only state preserved
 - Workspace-wide search, including unsaved open documents, with optional
   regular-expression mode
+- Workspace-wide Replace All: atomically rewrites matching files while
+  skipping open documents and files changed externally
 - Find & replace with whole-word and regular-expression modes
 - Quick Open (Ctrl+P) and a command palette (Ctrl+Shift+P)
 - Word completion (Ctrl+Space) with candidates from the open document

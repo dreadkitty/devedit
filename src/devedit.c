@@ -1,4 +1,4 @@
-/* DevEdit 0.7.0 — native GTK code editor
+/* DevEdit 0.8.0 — native GTK code editor
  * C11, GTK 3 and GtkSourceView 4. Local workspaces and preferences.
  * Zero telemetry. Apache-2.0 license. Original authors: Qwen and DeepSeek.
  *
@@ -3557,7 +3557,7 @@ static void on_about(GtkWidget *w, gpointer data)
     };
     gtk_show_about_dialog(GTK_WINDOW(app.window),
         "program-name", "DevEdit",
-        "version", "0.7.0",
+        "version", "0.8.0",
         "comments", "A fast, safety-first, zero-telemetry text and code editor.\n"
                     "Local files only: no networking, no shell execution, no telemetry.",
         "copyright", "Copyright \u00A9 2026 DevEdit contributors",
@@ -5876,7 +5876,7 @@ int main(int argc, char **argv)
         if (g_strcmp0(argv[i], "--selftest") == 0)
             return run_selftests();
         if (g_strcmp0(argv[i], "--version") == 0) {
-            g_print("DevEdit 0.7.0\n");
+            g_print("DevEdit 0.8.0\n");
             return 0;
         }
         if (g_strcmp0(argv[i], "--help") == 0) {
