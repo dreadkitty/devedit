@@ -444,7 +444,19 @@ static gboolean replace_file_with_regex(const gchar *path, GRegex *regex,
         if (n <= 0) { ok = FALSE; break; }
         written += (gsize)n;
     }
+    if (ok && (st.st_uid != geteuid() || st.st_gid != getegid()) &&
+        fchown(tmpfd, st.st_uid, st.st_gid) != 0) {
+        gint saved_errno = errno;
+        close(tmpfd);
+        g_unlink(tmpl);
+        if (error != NULL)
+            g_set_error(error, G_IO_ERROR, g_io_error_from_errno(saved_errno),
+                        "Cannot preserve ownership of %s: %s",
+                        path, g_strerror(saved_errno));
+        return FALSE;
+    }
     if (ok && fchmod(tmpfd, st.st_mode & 07777) != 0) ok = FALSE;
+    if (ok && fsync(tmpfd) != 0) ok = FALSE;
     if (close(tmpfd) != 0) ok = FALSE;
     struct stat st2;
     gboolean race_changed = g_lstat(path, &st2) != 0 || !stat_same_file(&st, &st2);
