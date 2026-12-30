@@ -1,5 +1,8 @@
 # DevEdit
 
+![CI](https://github.com/dreadkitty/devedit/actions/workflows/ci.yml/badge.svg)
+![License](https://img.shields.io/github/license/dreadkitty/devedit)
+
 A fast, safety-first, zero-telemetry text and code editor for Linux.
 Native GTK 3 + GtkSourceView 4, written in C11. Local files only: no
 networking, no shell execution, no telemetry.
@@ -12,6 +15,7 @@ networking, no shell execution, no telemetry.
 - Editor guides and readability controls: indentation guides, word wrap, line numbers,
   current-line highlighting, right margin, whitespace markers, and bracket matching
 - Tabs, split view with synchronized scrolling, and a workspace folder explorer
+- Collapsible sidebar: click the **DevEdit logo** in the topbar (or `Ctrl+B`)
 - Pin tabs (★) to protect them from accidental closing
 - Session restore: previous tabs reopen on startup at their last cursor line,
   with pinned and read-only state preserved
@@ -20,11 +24,11 @@ networking, no shell execution, no telemetry.
 - Workspace-wide Replace All: atomically rewrites matching files while
   skipping open documents and files changed externally
 - Find & replace with whole-word and regular-expression modes
-- Quick Open (Ctrl+P) and a command palette (Ctrl+Shift+P)
-- Word completion (Ctrl+Space) with candidates from the open document
-- Word-wise editing: Ctrl+Left/Right to move by word, Ctrl+Delete and
-  Ctrl+Backspace to delete words
-- Bookmarks for quick navigation (F2 to toggle, F2 again to remove)
+- Quick Open (`Ctrl+P`) and a command palette (`Ctrl+Shift+P`)
+- Word completion (`Ctrl+Space`) with candidates from the open document
+- Word-wise editing: `Ctrl+Left/Right` to move by word, `Ctrl+Delete` and
+  `Ctrl+Backspace` to delete words
+- Bookmarks for quick navigation (`F2` to toggle, `F2` again to remove)
 - Live selection stats (words and characters) in the status bar
 - Per-document indent mode (Spaces/Tab and width) selectable from the status bar
 - Optional auto-save of modified files (every minute, off by default)
@@ -33,18 +37,34 @@ networking, no shell execution, no telemetry.
 - Encoding and line-ending preservation: UTF-8 (with/without BOM), UTF-16
   LE/BE, and LF/CRLF/CR, with mixed-ending detection
 - Refuses to open binary files, invalid UTF-8, FIFOs, and oversized files
+- `Ctrl+mouse wheel` zooms the editor text
 
 ## Requirements
 
 - GTK 3 and GtkSourceView 4 (development files)
 - meson and ninja
+- A C11 compiler (gcc or clang)
+
+### Devuan / Debian
+
+```sh
+doas apt install git build-essential meson ninja-build pkg-config \
+    libgtk-3-dev libgtksourceview-4-dev xvfb
+```
+
+(`xvfb` is only needed for the headless test suite.)
 
 ## Build
 
 ```sh
+git clone https://github.com/dreadkitty/devedit
+cd devedit
 meson setup build
 meson compile -C build
 ```
+
+> The editor loads its color schemes from `data/styles/` using a path baked
+> in at build time. Rebuild after moving or re-cloning the repository.
 
 ## Test
 
@@ -52,10 +72,13 @@ meson compile -C build
 meson test -C build --print-errorlogs
 ```
 
+Expected result: **Ok: 11, Fail: 0**.
+
 The Meson test suite runs the built-in `--selftest` I/O checks plus
 focused regression tests for editing commands, bookmarks, project search,
 file indexing, document text helpers, word completion, workspace handling,
-and appearance.
+appearance, a mid-save race interposer, and a GUI smoke test that builds the
+real window and verifies every theme's editor color scheme.
 
 For a headless machine, run the suite under a virtual X server:
 
@@ -66,7 +89,8 @@ xvfb-run -a meson test -C build --print-errorlogs
 You can also run the built-in I/O self-test directly:
 
 ```sh
-./build/devedit --selftest
+./build/devedit --selftest    # selftest: 34 passed, 0 failed
+./build/devedit --version     # DevEdit 0.8.0
 ```
 
 ## Usage
@@ -76,8 +100,67 @@ You can also run the built-in I/O self-test directly:
 ```
 
 Files given on the command line are opened in tabs. See
-`devedit --help` for options, and Help → Keyboard Shortcuts (F1) in the
-app for the full list of shortcuts.
+`devedit --help` for options, and Help → Keyboard Shortcuts (`F1`) in the
+app for the full list.
+
+### Common shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+N` / `Ctrl+O` | New tab / Open file |
+| `Ctrl+S` / `Ctrl+Shift+S` | Save / Save As |
+| `Ctrl+W` / `Ctrl+Q` | Close tab / Quit |
+| `Ctrl+P` | Quick Open (go to file) |
+| `Ctrl+Shift+P` | Command palette |
+| `Ctrl+F` / `F3` / `Shift+F3` | Find / Find next / Find previous |
+| `Ctrl+B` | Toggle sidebar (or click the DevEdit logo) |
+| `Ctrl+Shift+E` / `Ctrl+Shift+F` | Explorer / Workspace search |
+| `Ctrl+Space` | Word completion |
+| `F2` | Toggle bookmark |
+| `F5` | Reload from disk |
+| `F1` | Keyboard shortcuts overlay |
+| `Ctrl+mouse wheel` | Zoom text |
+
+## Themes
+
+Six curated dark themes, switchable via **View → Theme**:
+
+- **DevEdit Graphite** (default)
+- **Dracula**
+- **Catppuccin Mocha**
+- **Nord**
+- **Tokyo Night**
+- **One Dark**
+
+Each theme ships its own GtkSourceView color scheme in `data/styles/`, so
+the editor canvas, line-number gutter, current line, and selection always
+match the application chrome.
+
+## Configuration
+
+Preferences, session state, and the workspace root live in:
+
+```
+~/.config/devedit/devedit.conf
+```
+
+Delete that file to reset everything (theme, window size, recent files,
+session) to defaults.
+
+## Safety & privacy
+
+- Atomic saves via temporary file + rename, with TOCTOU re-checks
+- Refuses symlinks, non-regular files, and files over 50 MB when loading
+- External modifications are detected before saving
+- No networking, no shell execution, no telemetry, no analytics
+
+## Project layout
+
+```
+src/            application sources (C11)
+data/styles/    bundled GtkSourceView color schemes for the themes
+tests/          regression test suites and the save-race interposer
+```
 
 ## License
 
