@@ -7019,7 +7019,8 @@ static gint run_smoke_test(void)
     SMOKE_CHECK(app.save_btn != NULL, "save button exists");
     SMOKE_CHECK(app.pos_label != NULL && app.lang_label != NULL,
                 "status bar labels exist");
-    if (app.ins_control != NULL && current_doc() != NULL) {
+    if (app.ins_control != NULL && current_doc() != NULL &&
+        current_doc()->view != NULL) {
         Doc *status_doc = current_doc();
         gboolean was_editable =
             gtk_text_view_get_editable(GTK_TEXT_VIEW(status_doc->view));
