@@ -1,6 +1,7 @@
 #include "fuzzy.h"
 
 #include <stdio.h>
+#include <string.h>
 
 static int failures = 0;
 
@@ -40,6 +41,23 @@ int main(void)
 
     /* Earlier occurrence wins. */
     CHECK(dev_fuzzy_score("save x", "save") > dev_fuzzy_score("x save", "save"));
+
+
+    /* Long but valid matches must not be discarded by callers that use
+     * negative scores as the no-match sentinel. */
+    char long_exact[1024];
+    memset(long_exact, 'x', sizeof(long_exact) - 1);
+    long_exact[1022] = 'z';
+    long_exact[sizeof(long_exact) - 1] = '\\0';
+    CHECK(dev_fuzzy_score(long_exact, "z") >= 0);
+
+    char long_subsequence[1024];
+    memset(long_subsequence, 'x', sizeof(long_subsequence) - 1);
+    long_subsequence[100] = 'a';
+    long_subsequence[500] = 'b';
+    long_subsequence[900] = 'c';
+    long_subsequence[sizeof(long_subsequence) - 1] = '\\0';
+    CHECK(dev_fuzzy_score(long_subsequence, "abc") >= 0);
 
     /* Multibyte haystack must not crash; result is either a score or -1. */
     int mb = dev_fuzzy_score("h\xc3\xa9llo w\xc3\xb6rld", "hl");
