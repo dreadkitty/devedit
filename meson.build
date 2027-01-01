@@ -27,6 +27,7 @@ devedit = executable('devedit',
     'src/project_search.c',
     'src/workspace.c',
     'src/minimap.c',
+    'src/rectsel.c',
   ),
   dependencies: deps,
   include_directories: include_directories('.'),
@@ -134,6 +135,15 @@ minimap_test = executable('minimap-test',
 )
 
 test('minimap', minimap_test)
+
+rectsel_test = executable('rectsel-test',
+  sources: files('tests/rectsel_test.c', 'src/rectsel.c'),
+  dependencies: deps,
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('rectsel', rectsel_test)
 
 install_data('devedit.desktop',
   install_dir: get_option('datadir') / 'applications')

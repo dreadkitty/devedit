@@ -30,6 +30,8 @@ networking, no shell execution, no telemetry.
 - Word completion (`Ctrl+Space`) with candidates from the open document
 - Word-wise editing: `Ctrl+Left/Right` to move by word, `Ctrl+Delete` and
   `Ctrl+Backspace` to delete words
+- Rectangular (block) selection with `Alt+drag`; `Ctrl+C`/`Ctrl+X`/`Ctrl+V`/
+  `Delete` work block-wise, `Escape` cancels
 - Bookmarks for quick navigation (`F2` to toggle, `F2` again to remove)
 - Live selection stats (words and characters) in the status bar
 - Per-document indent mode (Spaces/Tab and width) selectable from the status bar
