@@ -82,6 +82,15 @@ void devedit_appearance_append_css(GString *css,
         p->accent, p->muted, p->text, p->hover, p->accent);
 
     g_string_append_printf(css,
+        ".devedit-explorer .workspace-empty-title { color: %s; font-size: 11pt;"
+        " font-weight: 600; }
+"
+        ".devedit-explorer .workspace-empty-hint { color: %s; font-size: 9pt;"
+        " max-width: 260px; }
+",
+        p->text, p->muted);
+
+    g_string_append_printf(css,
         ".devedit-status { background-color: %s; border-top: 1px solid %s;"
         " padding: 3px 10px; }\n"
         ".devedit-status label { color: %s; font-size: 9pt; }\n"
