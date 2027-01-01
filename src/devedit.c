@@ -1829,7 +1829,7 @@ typedef struct {
     GtkWidget *split_minimap;
     WorkspaceExplorer *explorer;
     GtkWidget *pos_label, *enc_label, *nl_label, *ins_label, *lang_label, *indent_label;
-    GtkWidget *ins_control;
+    GtkWidget *ins_control, *indent_control, *encoding_control, *newline_control, *language_control;
     GtkWidget *warn_bar, *warn_label;
     GtkWidget *save_item, *save_as_item, *save_btn;
     GtkWidget *wrap_item, *white_item, *guides_item, *ln_item, *hl_item, *marg_item;
@@ -3029,10 +3029,15 @@ static void refresh_ui(void)
         gtk_widget_set_sensitive(app.save_item, FALSE);
         gtk_widget_set_sensitive(app.save_as_item, FALSE);
         gtk_widget_set_sensitive(app.save_btn, FALSE);
-        if (app.ins_control != NULL) {
-            gtk_widget_set_sensitive(app.ins_control, FALSE);
+        GtkWidget *status_controls[] = {
+            app.ins_control, app.indent_control, app.encoding_control,
+            app.newline_control, app.language_control
+        };
+        for (guint i = 0; i < G_N_ELEMENTS(status_controls); i++)
+            if (status_controls[i] != NULL)
+                gtk_widget_set_sensitive(status_controls[i], FALSE);
+        if (app.ins_control != NULL)
             gtk_widget_set_tooltip_text(app.ins_control, "No active document");
-        }
         return;
     }
     if (d->breadcrumb != NULL) {
@@ -3053,15 +3058,24 @@ static void refresh_ui(void)
         ? g_strdup_printf("Spaces: %u", d->indent_width) : g_strdup_printf("Tab: %u", d->indent_width);
     gtk_label_set_text(GTK_LABEL(app.indent_label), indent);
     gboolean can_edit = gtk_text_view_get_editable(GTK_TEXT_VIEW(d->view));
+    gboolean status_available = !d->io_busy;
     gtk_label_set_text(GTK_LABEL(app.ins_label),
         !can_edit ? "RO" :
         (gtk_text_view_get_overwrite(GTK_TEXT_VIEW(d->view)) ? "OVR" : "INS"));
     if (app.ins_control != NULL) {
-        gtk_widget_set_sensitive(app.ins_control, can_edit);
+        gtk_widget_set_sensitive(app.ins_control, can_edit && status_available);
         gtk_widget_set_tooltip_text(app.ins_control,
+            !status_available ? "Unavailable while document I/O is in progress" :
             can_edit ? "Click to toggle insert/overwrite" :
                        "Insert/overwrite mode is unavailable for a read-only document");
     }
+    GtkWidget *status_controls[] = {
+        app.indent_control, app.encoding_control, app.newline_control,
+        app.language_control
+    };
+    for (guint i = 0; i < G_N_ELEMENTS(status_controls); i++)
+        if (status_controls[i] != NULL)
+            gtk_widget_set_sensitive(status_controls[i], status_available);
     GtkSourceLanguage *lang = gtk_source_buffer_get_language(d->buffer);
     gtk_label_set_text(GTK_LABEL(app.lang_label),
         lang != NULL ? gtk_source_language_get_name(lang) : "Plain Text");
@@ -6900,15 +6914,19 @@ static void build_ui(void)
     g_signal_connect(pos_ev, "button-press-event", G_CALLBACK(on_pos_clicked), NULL);
     g_signal_connect(pos_ev, "key-press-event", G_CALLBACK(on_pos_key_press), NULL);
     gtk_box_pack_start(GTK_BOX(status), pos_ev, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(status), status_control(app.indent_label, STATUS_INDENT,
-        "Indentation"), FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(status), status_control(app.enc_label, STATUS_ENCODING,
-        "File encoding"), FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(status), status_control(app.nl_label, STATUS_NEWLINE,
-        "Line endings"), FALSE, FALSE, 0);
+    app.indent_control = status_control(app.indent_label, STATUS_INDENT,
+        "Indentation");
+    app.encoding_control = status_control(app.enc_label, STATUS_ENCODING,
+        "File encoding");
+    app.newline_control = status_control(app.nl_label, STATUS_NEWLINE,
+        "Line endings");
+    app.language_control = status_control(app.lang_label, STATUS_LANGUAGE,
+        "Syntax language");
+    gtk_box_pack_start(GTK_BOX(status), app.indent_control, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(status), app.encoding_control, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(status), app.newline_control, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(status), app.ins_control, FALSE, FALSE, 0);
-    gtk_box_pack_end(GTK_BOX(status), status_control(app.lang_label, STATUS_LANGUAGE,
-        "Syntax language"), FALSE, FALSE, 0);
+    gtk_box_pack_end(GTK_BOX(status), app.language_control, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(vbox), status, FALSE, FALSE, 0);
 
     g_signal_connect(app.window, "key-press-event", G_CALLBACK(on_key_press), NULL);
@@ -7063,6 +7081,22 @@ static gint run_smoke_test(void)
         SMOKE_CHECK(!gtk_widget_get_sensitive(app.ins_control),
                     "insert mode control is disabled for read-only documents");
         gtk_text_view_set_editable(GTK_TEXT_VIEW(status_doc->view), was_editable);
+        refresh_ui();
+    }
+    if (current_doc() != NULL) {
+        Doc *status_doc = current_doc();
+        gboolean was_busy = status_doc->io_busy;
+        status_doc->io_busy = TRUE;
+        refresh_ui();
+        GtkWidget *busy_controls[] = {
+            app.ins_control, app.indent_control, app.encoding_control,
+            app.newline_control, app.language_control
+        };
+        for (guint i = 0; i < G_N_ELEMENTS(busy_controls); i++)
+            SMOKE_CHECK(busy_controls[i] == NULL ||
+                        !gtk_widget_get_sensitive(busy_controls[i]),
+                        "status controls are disabled during document I/O");
+        status_doc->io_busy = was_busy;
         refresh_ui();
     }
     GtkWidget *explorer_widget = workspace_explorer_widget(app.explorer);
