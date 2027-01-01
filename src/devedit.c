@@ -1807,6 +1807,7 @@ struct _Doc {
     RectPos block_anchor, block_current;
     MultiCur *multicur;
     guint recovery_timer;
+    gchar *recovery_file;
     guint64 mtime_sec, mtime_nsec, fsize;
     guint32 mode;
     guint64 nlink;
@@ -2038,6 +2039,7 @@ static void doc_unref(Doc *d)
         g_signal_handlers_disconnect_by_data(d->search, d);
     all_docs = g_list_remove(all_docs, d);
     recovery_cancel_timer(d);
+    g_clear_pointer(&d->recovery_file, g_free);
     if (d->minimap != NULL)
         g_object_remove_weak_pointer(G_OBJECT(d->minimap), (gpointer *)&d->minimap);
     multicur_free(d->multicur);
@@ -3357,11 +3359,21 @@ static void load_op_free(LoadOp *op)
 
 static GHashTable *pending_recovery; /* doc path -> recovered text */
 
+static void recovery_clear_snapshot(Doc *d)
+{
+    if (d->recovery_file != NULL) {
+        recovery_remove_file(d->recovery_file, NULL);
+        g_clear_pointer(&d->recovery_file, g_free);
+    } else if (d->path != NULL) {
+        recovery_remove(d->path, NULL);
+    }
+}
+
 static gboolean recovery_write_cb(gpointer data)
 {
     Doc *d = data;
     d->recovery_timer = 0;
-    if (d->detached || d->path == NULL || d->buffer == NULL) return G_SOURCE_REMOVE;
+    if (d->detached || d->buffer == NULL) return G_SOURCE_REMOVE;
     if (!gtk_text_buffer_get_modified(GTK_TEXT_BUFFER(d->buffer)))
         return G_SOURCE_REMOVE;
     GtkTextIter s, e;
@@ -3369,8 +3381,22 @@ static gboolean recovery_write_cb(gpointer data)
     g_autofree gchar *text =
         gtk_text_buffer_get_text(GTK_TEXT_BUFFER(d->buffer), &s, &e, TRUE);
     g_autoptr(GError) err = NULL;
-    if (!recovery_write(d->path, text, &err))
-        g_warning("recovery snapshot failed: %s", err->message);
+    if (d->path != NULL) {
+        if (recovery_write(d->path, text, &err)) {
+            g_free(d->recovery_file);
+            d->recovery_file = recovery_file_path(d->path);
+        } else {
+            g_warning("recovery snapshot failed: %s", err->message);
+        }
+    } else {
+        gchar *file = NULL;
+        if (recovery_write_untitled(text, &file, &err)) {
+            g_free(d->recovery_file);
+            d->recovery_file = file;
+        } else {
+            g_warning("recovery snapshot failed: %s", err->message);
+        }
+    }
     return G_SOURCE_REMOVE;
 }
 
@@ -3380,9 +3406,9 @@ static void recovery_schedule(Doc *d)
         g_source_remove(d->recovery_timer);
         d->recovery_timer = 0;
     }
-    if (d->detached || d->path == NULL || d->buffer == NULL) return;
+    if (d->detached || d->buffer == NULL) return;
     if (!gtk_text_buffer_get_modified(GTK_TEXT_BUFFER(d->buffer))) {
-        recovery_remove(d->path, NULL);
+        recovery_clear_snapshot(d);
         return;
     }
     d->recovery_timer = g_timeout_add(2000, recovery_write_cb, d);
@@ -3413,7 +3439,7 @@ static void recovery_apply_if_pending(Doc *d)
     if (text == NULL) return;
     recovery_apply_text(d, text);
     g_hash_table_remove(pending_recovery, d->path);
-    recovery_remove(d->path, NULL);
+    recovery_clear_snapshot(d);
     show_transient_message("Recovered unsaved changes");
 }
 
@@ -3428,10 +3454,22 @@ static void recovery_startup(void)
         RecoveryEntry *e = l->data;
         gchar *doc_path = NULL, *text = NULL;
         if (!recovery_read(e->file_path, &doc_path, &text, NULL)) continue;
+        if (doc_path == NULL) {
+            /* Untitled snapshot: recover into a fresh untitled tab. */
+            new_untitled();
+            Doc *fresh = current_doc();
+            if (fresh != NULL && fresh->buffer != NULL) {
+                recovery_apply_text(fresh, text);
+                recovery_remove_file(e->file_path, NULL);
+                show_transient_message("Recovered unsaved changes");
+            }
+            g_free(text);
+            continue;
+        }
         Doc *open = find_doc_by_path(doc_path);
         if (open != NULL && !open->io_busy && open->buffer != NULL) {
             recovery_apply_text(open, text);
-            recovery_remove(doc_path, NULL);
+            recovery_clear_snapshot(open);
             g_free(text);
             show_transient_message("Recovered unsaved changes");
         } else {
@@ -3623,7 +3661,7 @@ static void save_done_cb(GObject *source, GAsyncResult *result, gpointer data)
     gboolean ok = sr != NULL;
     if (ok) {
         recovery_cancel_timer(d);
-        if (d->path != NULL) recovery_remove(d->path, NULL);
+        recovery_clear_snapshot(d);
         if (!d->detached && d->buffer != NULL &&
             gtk_text_buffer_get_modified(GTK_TEXT_BUFFER(d->buffer)))
             recovery_schedule(d); /* typed during the save: keep snapshotting */
@@ -3813,7 +3851,7 @@ static void detach_doc(Doc *d)
     if (!app.quitting && d->path != NULL) closed_push(d->path);
     d->detached = TRUE;
     recovery_cancel_timer(d);
-    if (d->path != NULL) recovery_remove(d->path, NULL);
+    recovery_clear_snapshot(d);
     if (d->cancel != NULL) g_cancellable_cancel(d->cancel);
     g_signal_handlers_disconnect_by_data(d->buffer, d);
     g_signal_handlers_disconnect_by_data(d->view, d);

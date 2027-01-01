@@ -70,6 +70,37 @@ static void test_scan(void)
     g_clear_error(&error);
 }
 
+static void test_untitled(void)
+{
+    GError *error = NULL;
+    gchar *file = NULL;
+    CHECK(recovery_write_untitled("quick note\n", &file, &error),
+          "write untitled snapshot");
+    CHECK(file != NULL, "untitled snapshot has file path");
+    gchar *doc_path = (gchar *)0x1, *text = NULL;
+    CHECK(recovery_read(file, &doc_path, &text, &error),
+          "read untitled snapshot");
+    CHECK(doc_path == NULL, "untitled snapshot has no doc path");
+    CHECK(g_strcmp0(text, "quick note\n") == 0, "untitled text preserved");
+    g_free(doc_path);
+    g_free(text);
+
+    GList *entries = recovery_scan(&error);
+    gboolean found = FALSE;
+    for (GList *l = entries; l != NULL; l = l->next) {
+        RecoveryEntry *e = l->data;
+        if (e->doc_path == NULL && g_strcmp0(e->file_path, file) == 0)
+            found = TRUE;
+    }
+    CHECK(found, "scan lists untitled snapshot");
+    recovery_entries_free(entries);
+
+    CHECK(recovery_remove_file(file, &error), "remove untitled by file");
+    CHECK(!g_file_test(file, G_FILE_TEST_EXISTS), "untitled file gone");
+    g_free(file);
+    g_clear_error(&error);
+}
+
 static void test_malformed_skipped(void)
 {
     g_autofree gchar *dir = recovery_dir();
@@ -98,6 +129,7 @@ int main(int argc, char **argv)
     test_roundtrip();
     test_paths();
     test_scan();
+    test_untitled();
     test_malformed_skipped();
 
     if (failures == 0) g_print("recovery: all tests passed\n");

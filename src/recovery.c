@@ -110,7 +110,53 @@ gboolean recovery_read(const gchar *file_path, gchar **doc_path_out,
         return FALSE;
     }
     *doc_path_out = g_strdup(parts[1]);
+    if (g_strcmp0(parts[1], "UNTITLED") == 0) {
+        g_free(*doc_path_out);
+        *doc_path_out = NULL;
+    }
     *text_out = g_strdup(nl + 1);
+    return TRUE;
+}
+
+gboolean recovery_write_untitled(const gchar *text, gchar **file_path_out,
+                                 GError **error)
+{
+    g_autofree gchar *dir = recovery_dir();
+    if (g_mkdir_with_parents(dir, 0700) != 0) {
+        g_set_error(error, G_FILE_ERROR, g_file_error_from_errno(errno),
+                    "Cannot create recovery directory: %s", dir);
+        return FALSE;
+    }
+    g_autofree gchar *tmpl = g_build_filename(dir, "untitled-XXXXXX.rec", NULL);
+    gint fd = g_mkstemp_full(tmpl, O_WRONLY | O_CLOEXEC, 0600);
+    if (fd < 0) {
+        g_set_error(error, G_FILE_ERROR, g_file_error_from_errno(errno),
+                    "Cannot create recovery snapshot: %s", tmpl);
+        return FALSE;
+    }
+    g_autofree gchar *content =
+        g_strdup_printf("%s UNTITLED\n%s", DEVEDIT_RECOVERY_MAGIC,
+                        text != NULL ? text : "");
+    GOutputStream *os = g_unix_output_stream_new(fd, TRUE);
+    gsize written = 0;
+    gboolean ok = g_output_stream_write_all(os, content, strlen(content),
+                                            &written, NULL, error);
+    g_object_unref(os);
+    if (!ok) {
+        g_unlink(tmpl);
+        return FALSE;
+    }
+    *file_path_out = g_steal_pointer(&tmpl);
+    return TRUE;
+}
+
+gboolean recovery_remove_file(const gchar *file_path, GError **error)
+{
+    if (g_unlink(file_path) != 0 && errno != ENOENT) {
+        g_set_error(error, G_FILE_ERROR, g_file_error_from_errno(errno),
+                    "Cannot remove recovery snapshot: %s", file_path);
+        return FALSE;
+    }
     return TRUE;
 }
 
