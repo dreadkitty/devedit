@@ -28,6 +28,7 @@ devedit = executable('devedit',
     'src/workspace.c',
     'src/minimap.c',
     'src/rectsel.c',
+    'src/multicur.c',
   ),
   dependencies: deps,
   include_directories: include_directories('.'),
@@ -149,3 +150,12 @@ install_data('devedit.desktop',
   install_dir: get_option('datadir') / 'applications')
 install_data('devedit.svg',
   install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'apps')
+
+multicur_test = executable('multicur-test',
+  sources: files('tests/multicur_test.c', 'src/multicur.c'),
+  dependencies: deps,
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('multicur', multicur_test)

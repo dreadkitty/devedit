@@ -40,6 +40,7 @@
 #include "completion.h"
 #include "minimap.h"
 #include "rectsel.h"
+#include "multicur.h"
 #include "config.h"
 
 #define DEVEDIT_MAX_FILE_SIZE ((gsize)50u * 1024u * 1024u)
@@ -1798,6 +1799,7 @@ struct _Doc {
     GtkWidget *minimap;
     gboolean block_active, block_dragging, block_mutating;
     RectPos block_anchor, block_current;
+    MultiCur *multicur;
     guint64 mtime_sec, mtime_nsec, fsize;
     guint32 mode;
     guint64 nlink;
@@ -2021,6 +2023,8 @@ static void doc_unref(Doc *d)
         g_signal_handlers_disconnect_by_data(d->view, d);
     if (d->search != NULL)
         g_signal_handlers_disconnect_by_data(d->search, d);
+    multicur_free(d->multicur);
+    d->multicur = NULL;
     g_clear_object(&d->view);
     dev_bookmarks_free(d->bookmarks);
     g_clear_object(&d->buffer);
@@ -2493,11 +2497,24 @@ static gboolean on_view_button_press(GtkWidget *widget, GdkEventButton *ev,
 {
     Doc *d = data;
     if (ev->button != 1) return FALSE;
+    if ((ev->state & GDK_MOD1_MASK) && (ev->state & GDK_CONTROL_MASK)) {
+        GtkTextIter iter;
+        guint col = view_iter_column(GTK_TEXT_VIEW(widget), ev->x, ev->y, &iter);
+        multicur_toggle_at(d->multicur, gtk_text_iter_get_line(&iter), col);
+        gtk_widget_queue_draw(widget);
+        return TRUE;
+    }
     if (!(ev->state & GDK_MOD1_MASK)) {
+        gboolean changed = FALSE;
         if (d->block_active) {
             d->block_active = FALSE;
-            gtk_widget_queue_draw(widget);
+            changed = TRUE;
         }
+        if (multicur_count(d->multicur) > 0) {
+            multicur_clear(d->multicur);
+            changed = TRUE;
+        }
+        if (changed) gtk_widget_queue_draw(widget);
         return FALSE;
     }
     GtkTextIter iter;
@@ -2646,6 +2663,114 @@ static void on_draw_block_selection(GtkWidget *widget, cairo_t *cr,
     }
 }
 
+/* ------------------------ multi-cursor editing ------------------------ */
+/* Extra cursors are GtkTextMarks (see src/multicur.c). Ctrl+Alt+click
+ * adds or removes a cursor; input is mirrored to every extra cursor
+ * while the primary cursor keeps its native behavior. Escape or a
+ * plain click collapses back to one cursor. */
+
+static gboolean on_view_key_press_multicur(GtkWidget *view, GdkEventKey *ev,
+                                           gpointer data)
+{
+    Doc *d = data;
+    if (multicur_count(d->multicur) == 0) return FALSE;
+    if (ev->keyval == GDK_KEY_Escape) {
+        multicur_clear(d->multicur);
+        gtk_widget_queue_draw(view);
+        return TRUE;
+    }
+    gboolean editable = gtk_text_view_get_editable(GTK_TEXT_VIEW(view));
+    if ((ev->state & GDK_CONTROL_MASK) && ev->keyval == GDK_KEY_v && editable) {
+        GtkClipboard *clipboard =
+            gtk_widget_get_clipboard(view, GDK_SELECTION_CLIPBOARD);
+        g_autofree gchar *text = gtk_clipboard_wait_for_text(clipboard);
+        if (text != NULL) {
+            multicur_insert_text(d->multicur, text);
+            gtk_widget_queue_draw(view);
+        }
+        return FALSE;
+    }
+    if (ev->state & (GDK_CONTROL_MASK | GDK_MOD1_MASK | GDK_SUPER_MASK |
+                     GDK_META_MASK))
+        return FALSE;
+    switch (ev->keyval) {
+    case GDK_KEY_Left:
+        multicur_move(d->multicur, MC_LEFT);
+        break;
+    case GDK_KEY_Right:
+        multicur_move(d->multicur, MC_RIGHT);
+        break;
+    case GDK_KEY_Up:
+        multicur_move(d->multicur, MC_UP);
+        break;
+    case GDK_KEY_Down:
+        multicur_move(d->multicur, MC_DOWN);
+        break;
+    case GDK_KEY_BackSpace:
+        if (editable) multicur_backspace(d->multicur);
+        break;
+    case GDK_KEY_Delete:
+        if (editable) multicur_delete_forward(d->multicur);
+        break;
+    case GDK_KEY_Return:
+    case GDK_KEY_KP_Enter:
+        if (editable) multicur_insert_text(d->multicur, "\n");
+        break;
+    default: {
+        gunichar uc = gdk_keyval_to_unicode(ev->keyval);
+        if (uc != 0 && g_unichar_isprint(uc) && editable) {
+            gchar buf[8];
+            gint n = g_unichar_to_utf8(uc, buf);
+            buf[n] = '\0';
+            multicur_insert_text(d->multicur, buf);
+        }
+        break;
+    }
+    }
+    gtk_widget_queue_draw(view);
+    return FALSE;
+}
+
+static void on_draw_multicur(GtkWidget *widget, cairo_t *cr, gpointer data)
+{
+    Doc *d = data;
+    guint n = multicur_count(d->multicur);
+    if (n == 0) return;
+    GtkTextView *view = GTK_TEXT_VIEW(widget);
+    GtkTextBuffer *buffer = gtk_text_view_get_buffer(view);
+
+    GdkRectangle visible;
+    gtk_text_view_get_visible_rect(view, &visible);
+    GtkTextIter vtop, vbottom;
+    gint dummy = 0;
+    gtk_text_view_get_line_at_y(view, &vtop, visible.y, &dummy);
+    gtk_text_view_get_line_at_y(view, &vbottom, visible.y + visible.height,
+                                &dummy);
+    gint vtop_line = gtk_text_iter_get_line(&vtop);
+    gint vbottom_line = gtk_text_iter_get_line(&vbottom);
+
+    GdkRGBA color;
+    if (!gdk_rgba_parse(&color, cur_theme()->accent)) return;
+    cairo_set_source_rgba(cr, color.red, color.green, color.blue, 0.9);
+    for (guint i = 0; i < n; i++) {
+        GtkTextMark *mark = multicur_mark_at(d->multicur, i);
+        if (mark == NULL) continue;
+        GtkTextIter it;
+        gtk_text_buffer_get_iter_at_mark(buffer, &it, mark);
+        gint line = gtk_text_iter_get_line(&it);
+        if (line < vtop_line || line > vbottom_line) continue;
+        GdkRectangle r;
+        gtk_text_view_get_iter_location(view, &it, &r);
+        gint y = 0, h = 0;
+        gtk_text_view_get_line_yrange(view, &it, &y, &h);
+        gint x, wy;
+        gtk_text_view_buffer_to_window_coords(view, GTK_TEXT_WINDOW_WIDGET,
+                                              r.x, y, &x, &wy);
+        cairo_rectangle(cr, x, wy, 2, h);
+        cairo_fill(cr);
+    }
+}
+
 static Doc *doc_new(const char *path, const char *label)
 {
     Doc *d = g_new0(Doc, 1);
@@ -2670,6 +2795,7 @@ static Doc *doc_new(const char *path, const char *label)
     d->indent_width = prefs.tab_width;
     d->view = gtk_source_view_new_with_buffer(d->buffer);
     g_object_ref_sink(d->view);
+    d->multicur = multicur_new(GTK_TEXT_BUFFER(d->buffer));
     d->page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     g_autofree gchar *crumb = document_breadcrumb(d);
     d->breadcrumb = gtk_label_new(crumb);
@@ -2709,11 +2835,14 @@ static Doc *doc_new(const char *path, const char *label)
     g_signal_connect(d->view, "motion-notify-event",
                      G_CALLBACK(on_view_motion), d);
     g_signal_connect(d->view, "key-press-event",
+                     G_CALLBACK(on_view_key_press_multicur), d);
+    g_signal_connect(d->view, "key-press-event",
                      G_CALLBACK(on_view_key_press_block), d);
     g_signal_connect(d->view, "key-press-event", G_CALLBACK(on_pair_key), NULL);
     g_signal_connect(d->view, "scroll-event", G_CALLBACK(on_view_scroll), NULL);
     g_signal_connect_after(d->view, "draw", G_CALLBACK(on_draw_indent_guides), d);
     g_signal_connect_after(d->view, "draw", G_CALLBACK(on_draw_block_selection), d);
+    g_signal_connect_after(d->view, "draw", G_CALLBACK(on_draw_multicur), d);
     return d;
 }
 
@@ -5385,6 +5514,7 @@ static void show_shortcuts(void)
         { "Ctrl+P", "Quick open file" },
         { "Ctrl+B", "Toggle sidebar" },
         { "Alt+drag", "Rectangular selection (Ctrl+C/V block-wise)" },
+        { "Ctrl+Alt+click", "Add/remove cursor (multi-cursor)" },
         { "Ctrl+Shift+E", "Focus Explorer" },
         { "Ctrl+Shift+F", "Search workspace" },
         { "Ctrl+\\", "Toggle split view" },
