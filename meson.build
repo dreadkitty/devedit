@@ -17,6 +17,10 @@ conf.set_quoted('DEEDIT_INSTALLED_STYLES_DIR',
   get_option('prefix') / get_option('datadir') / 'devedit' / 'styles')
 configure_file(output: 'config.h', configuration: conf)
 
+# LeakSanitizer suppressions for fontconfig/pango library-internal caches.
+lsan_supp = configure_file(input: 'tests/lsan.supp', output: 'lsan.supp',
+  copy: true)
+
 devedit = executable('devedit',
   sources: files(
     'src/devedit.c',
@@ -54,7 +58,11 @@ test('selftest', devedit, args: '--selftest')
 
 # Builds the real window under a display (xvfb-run in CI) and verifies the
 # chrome structure: menu bar populated, buttons present, tabs working.
-test('gui-smoke', devedit, args: '--smoke-test', timeout: 60)
+# Leak detection is off for this test: it exits from main() without GTK
+# teardown, so every UI object shows up as a process-exit leak. Leak
+# checking is covered by the other suites.
+test('gui-smoke', devedit, args: '--smoke-test', timeout: 60,
+  env: ['ASAN_OPTIONS=detect_leaks=0'])
 
 # Deterministic mid-save replacement race: an LD_PRELOAD shim swaps the save
 # target's inode during the temporary file's fsync. The race selftest skips
@@ -67,8 +75,11 @@ save_race_preload = shared_library('save-race-preload',
   install: false,
 )
 
+# The LD_PRELOAD shim must not precede the ASan runtime in the initial
+# library list, so the link-order check is disabled for this test only.
 test('save-race', devedit, args: '--selftest',
-  env: ['LD_PRELOAD=' + save_race_preload.full_path(), 'DEVEDIT_RACE_TEST=1'],
+  env: ['LD_PRELOAD=' + save_race_preload.full_path(), 'DEVEDIT_RACE_TEST=1',
+        'ASAN_OPTIONS=verify_asan_link_order=0'],
   timeout: 60)
 
 edit_commands_test = executable('edit-commands-test',
@@ -96,7 +107,10 @@ project_search_test = executable('project-search-test',
   install: false,
 )
 
-test('project-search', project_search_test)
+# Widget creation shapes text, triggering fontconfig/pango one-time global
+# caches; suppress those library-internal stacks (tests/lsan.supp).
+test('project-search', project_search_test,
+  env: ['LSAN_OPTIONS=suppressions=' + lsan_supp.full_path()])
 
 file_index_test = executable('file-index-test',
   sources: files('tests/file_index_test.c', 'src/file_index.c'),
@@ -150,7 +164,9 @@ minimap_test = executable('minimap-test',
   install: false,
 )
 
-test('minimap', minimap_test)
+# See project-search: suppress fontconfig/pango library-internal caches.
+test('minimap', minimap_test,
+  env: ['LSAN_OPTIONS=suppressions=' + lsan_supp.full_path()])
 
 rectsel_test = executable('rectsel-test',
   sources: files('tests/rectsel_test.c', 'src/rectsel.c'),

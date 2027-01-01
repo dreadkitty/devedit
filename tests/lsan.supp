@@ -1,0 +1,9 @@
+# LeakSanitizer suppressions for known library-internal one-time allocations.
+#
+# Fontconfig and Pango initialize global caches on the first text layout and
+# never free them at process exit. Any GTK widget that shapes text triggers
+# this (~1.5 KB), producing reports with no DevEdit-owned frames. Stacks that
+# include these libraries are excluded so that leaks in DevEdit code remain
+# fully visible to LeakSanitizer.
+leak:libfontconfig
+leak:libpango
