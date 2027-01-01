@@ -39,6 +39,7 @@
 #include "bookmarks.h"
 #include "completion.h"
 #include "minimap.h"
+#include "rectsel.h"
 #include "config.h"
 
 #define DEVEDIT_MAX_FILE_SIZE ((gsize)50u * 1024u * 1024u)
@@ -1795,6 +1796,8 @@ struct _Doc {
     GtkWidget *page;
     GtkWidget *hint;
     GtkWidget *minimap;
+    gboolean block_active, block_dragging, block_mutating;
+    RectPos block_anchor, block_current;
     guint64 mtime_sec, mtime_nsec, fsize;
     guint32 mode;
     guint64 nlink;
@@ -2052,6 +2055,8 @@ static void on_buffer_changed(GtkTextBuffer *b, gpointer data)
     (void)b;
     Doc *d = data;
     d->edit_gen++;
+    if (d->block_active && !d->block_mutating)
+        d->block_active = FALSE;
     update_doc_hint(d);
     if (current_doc() == d && app.search_bar != NULL &&
         gtk_widget_get_visible(app.search_bar))
@@ -2460,6 +2465,187 @@ static gchar *document_breadcrumb(const Doc *d)
     return g_strjoinv("  ›  ", parts);
 }
 
+/* --------------------- rectangular (block) selection ------------------ */
+/* Alt+drag selects a column block. Copy/cut/paste/delete operate on the
+ * block while it is active; Escape or any ordinary click cancels it.
+ * Columns are character offsets; short lines clamp to their end. */
+
+static guint view_iter_column(GtkTextView *view, gint x, gint y,
+                              GtkTextIter *out)
+{
+    gint bx, by;
+    gtk_text_view_window_to_buffer_coords(view, GTK_TEXT_WINDOW_WIDGET,
+                                          x, y, &bx, &by);
+    gtk_text_view_get_iter_at_location(view, out, bx, by);
+    GtkTextBuffer *buffer = gtk_text_view_get_buffer(view);
+    GtkTextIter start;
+    gtk_text_buffer_get_iter_at_line(buffer, &start, gtk_text_iter_get_line(out));
+    guint col = 0;
+    while (gtk_text_iter_compare(&start, out) < 0) {
+        if (!gtk_text_iter_forward_char(&start)) break;
+        col++;
+    }
+    return col;
+}
+
+static gboolean on_view_button_press(GtkWidget *widget, GdkEventButton *ev,
+                                     gpointer data)
+{
+    Doc *d = data;
+    if (ev->button != 1) return FALSE;
+    if (!(ev->state & GDK_MOD1_MASK)) {
+        if (d->block_active) {
+            d->block_active = FALSE;
+            gtk_widget_queue_draw(widget);
+        }
+        return FALSE;
+    }
+    GtkTextIter iter;
+    guint col = view_iter_column(GTK_TEXT_VIEW(widget), ev->x, ev->y, &iter);
+    d->block_anchor.line = gtk_text_iter_get_line(&iter);
+    d->block_anchor.col = col;
+    d->block_current = d->block_anchor;
+    d->block_active = TRUE;
+    d->block_dragging = TRUE;
+    gtk_widget_queue_draw(widget);
+    return TRUE;
+}
+
+static gboolean on_view_motion(GtkWidget *widget, GdkEventMotion *ev,
+                               gpointer data)
+{
+    Doc *d = data;
+    if (!d->block_dragging) return FALSE;
+    GtkTextIter iter;
+    guint col = view_iter_column(GTK_TEXT_VIEW(widget), ev->x, ev->y, &iter);
+    d->block_current.line = gtk_text_iter_get_line(&iter);
+    d->block_current.col = col;
+    gtk_widget_queue_draw(widget);
+    return TRUE;
+}
+
+static gboolean on_view_button_release(GtkWidget *widget, GdkEventButton *ev,
+                                       gpointer data)
+{
+    Doc *d = data;
+    if (ev->button != 1 || !d->block_dragging) return FALSE;
+    d->block_dragging = FALSE;
+    GtkTextIter iter;
+    guint col = view_iter_column(GTK_TEXT_VIEW(widget), ev->x, ev->y, &iter);
+    d->block_current.line = gtk_text_iter_get_line(&iter);
+    d->block_current.col = col;
+    gtk_widget_queue_draw(widget);
+    return TRUE;
+}
+
+static gboolean on_view_key_press_block(GtkWidget *view, GdkEventKey *ev,
+                                        gpointer data)
+{
+    Doc *d = data;
+    if (!d->block_active) return FALSE;
+    if (ev->keyval == GDK_KEY_Escape) {
+        d->block_active = FALSE;
+        gtk_widget_queue_draw(view);
+        return TRUE;
+    }
+    gboolean editable = gtk_text_view_get_editable(GTK_TEXT_VIEW(view));
+    GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));
+    gint top, bottom;
+    guint left, right;
+    rect_normalize(d->block_anchor, d->block_current, &top, &bottom,
+                   &left, &right);
+    if (ev->state & GDK_CONTROL_MASK) {
+        if (ev->keyval == GDK_KEY_c || (ev->keyval == GDK_KEY_x && editable)) {
+            g_autofree gchar *text =
+                rect_extract(buffer, top, bottom, left, right);
+            GtkClipboard *clipboard =
+                gtk_widget_get_clipboard(view, GDK_SELECTION_CLIPBOARD);
+            gtk_clipboard_set_text(clipboard, text, -1);
+            if (ev->keyval == GDK_KEY_x) {
+                d->block_mutating = TRUE;
+                rect_replace(buffer, top, bottom, left, right, "");
+                d->block_mutating = FALSE;
+            }
+            return TRUE;
+        }
+        if (ev->keyval == GDK_KEY_v && editable) {
+            GtkClipboard *clipboard =
+                gtk_widget_get_clipboard(view, GDK_SELECTION_CLIPBOARD);
+            g_autofree gchar *text = gtk_clipboard_wait_for_text(clipboard);
+            if (text != NULL) {
+                d->block_mutating = TRUE;
+                rect_replace(buffer, top, bottom, left, right, text);
+                d->block_mutating = FALSE;
+            }
+            return TRUE;
+        }
+    }
+    if (ev->keyval == GDK_KEY_Delete && editable) {
+        d->block_mutating = TRUE;
+        rect_replace(buffer, top, bottom, left, right, "");
+        d->block_mutating = FALSE;
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static void on_draw_block_selection(GtkWidget *widget, cairo_t *cr,
+                                    gpointer data)
+{
+    Doc *d = data;
+    if (!d->block_active) return;
+    GtkTextView *view = GTK_TEXT_VIEW(widget);
+    GtkTextBuffer *buffer = gtk_text_view_get_buffer(view);
+    gint top, bottom;
+    guint left, right;
+    rect_normalize(d->block_anchor, d->block_current, &top, &bottom,
+                   &left, &right);
+
+    /* Only paint lines inside the visible range. */
+    GdkRectangle visible;
+    gtk_text_view_get_visible_rect(view, &visible);
+    GtkTextIter vtop, vbottom;
+    gint dummy = 0;
+    gtk_text_view_get_line_at_y(view, &vtop, visible.y, &dummy);
+    gtk_text_view_get_line_at_y(view, &vbottom, visible.y + visible.height,
+                                &dummy);
+    gint vtop_line = gtk_text_iter_get_line(&vtop);
+    gint vbottom_line = gtk_text_iter_get_line(&vbottom);
+    if (top < vtop_line) top = vtop_line;
+    if (bottom > vbottom_line) bottom = vbottom_line;
+    if (bottom < top) return;
+
+    GdkRGBA color;
+    if (!gdk_rgba_parse(&color, cur_theme()->accent)) return;
+    cairo_set_source_rgba(cr, color.red, color.green, color.blue, 0.28);
+    for (gint line = top; line <= bottom; line++) {
+        guint len = rect_line_length(buffer, line);
+        guint l = left < len ? left : len;
+        guint r = right < len ? right : len;
+        if (r < l) r = l;
+        if (r == l) continue;
+        GtkTextIter ss, ee;
+        gtk_text_buffer_get_iter_at_line(buffer, &ss, line);
+        gtk_text_iter_forward_chars(&ss, l);
+        ee = ss;
+        gtk_text_iter_forward_chars(&ee, r - l);
+        GdkRectangle rs, re;
+        gtk_text_view_get_iter_location(view, &ss, &rs);
+        gtk_text_view_get_iter_location(view, &ee, &re);
+        gint y = 0, h = 0;
+        gtk_text_view_get_line_yrange(view, &ss, &y, &h);
+        gint x1, wy1, x2, wy2;
+        gtk_text_view_buffer_to_window_coords(view, GTK_TEXT_WINDOW_WIDGET,
+                                              rs.x, y, &x1, &wy1);
+        gtk_text_view_buffer_to_window_coords(view, GTK_TEXT_WINDOW_WIDGET,
+                                              re.x, y, &x2, &wy2);
+        if (x2 > x1) {
+            cairo_rectangle(cr, x1, wy1, x2 - x1, h);
+            cairo_fill(cr);
+        }
+    }
+}
+
 static Doc *doc_new(const char *path, const char *label)
 {
     Doc *d = g_new0(Doc, 1);
@@ -2515,9 +2701,19 @@ static Doc *doc_new(const char *path, const char *label)
                      G_CALLBACK(on_buffer_changed), d);
     g_signal_connect(d->buffer, "mark-set", G_CALLBACK(on_mark_set), d);
     g_signal_connect(d->view, "notify::overwrite", G_CALLBACK(on_overwrite), d);
+    gtk_widget_add_events(d->view, GDK_BUTTON_MOTION_MASK);
+    g_signal_connect(d->view, "button-press-event",
+                     G_CALLBACK(on_view_button_press), d);
+    g_signal_connect(d->view, "button-release-event",
+                     G_CALLBACK(on_view_button_release), d);
+    g_signal_connect(d->view, "motion-notify-event",
+                     G_CALLBACK(on_view_motion), d);
+    g_signal_connect(d->view, "key-press-event",
+                     G_CALLBACK(on_view_key_press_block), d);
     g_signal_connect(d->view, "key-press-event", G_CALLBACK(on_pair_key), NULL);
     g_signal_connect(d->view, "scroll-event", G_CALLBACK(on_view_scroll), NULL);
     g_signal_connect_after(d->view, "draw", G_CALLBACK(on_draw_indent_guides), d);
+    g_signal_connect_after(d->view, "draw", G_CALLBACK(on_draw_block_selection), d);
     return d;
 }
 
@@ -5188,6 +5384,7 @@ static void show_shortcuts(void)
         { "Ctrl+O", "Open file" },
         { "Ctrl+P", "Quick open file" },
         { "Ctrl+B", "Toggle sidebar" },
+        { "Alt+drag", "Rectangular selection (Ctrl+C/V block-wise)" },
         { "Ctrl+Shift+E", "Focus Explorer" },
         { "Ctrl+Shift+F", "Search workspace" },
         { "Ctrl+\\", "Toggle split view" },
