@@ -116,17 +116,30 @@ void devedit_minimap_draw(cairo_t *cr, GtkTextView *view, guint width,
             double y = (double)line * row_h;
             double h = row_h * step;
             if (h < 1.0) h = 1.0;
-            if (line == cursor_line) {
-                GdkRGBA cc;
-                if (gdk_rgba_parse(&cc, current != NULL ? current : "#8b9dff")) {
-                    cairo_set_source_rgba(cr, cc.red, cc.green, cc.blue, 0.9);
-                }
-            } else {
-                cairo_set_source_rgba(cr, color.red, color.green, color.blue, 0.45);
-            }
+            cairo_set_source_rgba(cr, color.red, color.green, color.blue, 0.45);
             cairo_rectangle(cr, MINIMAP_BAR_X, y, (double)w, h);
             cairo_fill(cr);
         }
+    }
+
+    /* Draw the cursor line separately so it remains visible even when
+     * large documents are sampled at a step greater than one line. */
+    GdkRGBA cursor_color;
+    if (gdk_rgba_parse(&cursor_color, current != NULL ? current : "#8b9dff")) {
+        GtkTextIter cursor_iter;
+        gtk_text_buffer_get_iter_at_line(buffer, &cursor_iter, cursor_line);
+        guint cursor_len = minimap_line_length(&cursor_iter);
+        guint cursor_width = minimap_bar_width(
+            cursor_len, MINIMAP_SCAN_CHARS, bar_width_max);
+        if (cursor_width < 4) cursor_width = 4;
+        if (cursor_width > bar_width_max) cursor_width = bar_width_max;
+        double cursor_y = (double)cursor_line * row_h;
+        double cursor_h = row_h < 1.0 ? 1.0 : row_h;
+        cairo_set_source_rgba(cr, cursor_color.red, cursor_color.green,
+                              cursor_color.blue, 0.95);
+        cairo_rectangle(cr, MINIMAP_BAR_X, cursor_y,
+                        (double)cursor_width, cursor_h);
+        cairo_fill(cr);
     }
 
     /* Viewport indicator: translucent band over the visible line range. */
