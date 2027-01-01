@@ -94,6 +94,12 @@ int main(void)
     CHECK(dev_mru_cycle(&m, +1, 2100) == &a);
     CHECK(g_list_length(m.items) == 2);
 
+    /* Keep the following removal checks independent of the cycle test. */
+    reset(&m);
+    dev_mru_touch(&m, &a);
+    dev_mru_touch(&m, &b);
+    dev_mru_touch(&m, &c);
+
     /* Forget removes items and never crashes on missing ones. */
     dev_mru_forget(&m, &b);
     CHECK(g_list_length(m.items) == 2);
