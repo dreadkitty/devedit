@@ -2549,13 +2549,25 @@ static void update_open_paths(void)
 
 static void add_doc_page(Doc *d)
 {
-    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    devedit_appearance_add_class(box, "devedit-tab-label");
+    gtk_widget_set_margin_start(box, 3);
+    gtk_widget_set_margin_end(box, 2);
+    gtk_widget_set_margin_top(box, 1);
+    gtk_widget_set_margin_bottom(box, 1);
     d->tab_label = gtk_label_new(d->label);
-    GtkWidget *btn = gtk_button_new_from_icon_name("window-close", GTK_ICON_SIZE_MENU);
+    gtk_label_set_ellipsize(GTK_LABEL(d->tab_label), PANGO_ELLIPSIZE_END);
+    gtk_label_set_width_chars(GTK_LABEL(d->tab_label), 12);
+    gtk_label_set_max_width_chars(GTK_LABEL(d->tab_label), 24);
+    gtk_widget_set_hexpand(d->tab_label, FALSE);
+    GtkWidget *btn = gtk_button_new_from_icon_name("window-close-symbolic",
+                                                    GTK_ICON_SIZE_MENU);
     gtk_button_set_relief(GTK_BUTTON(btn), GTK_RELIEF_NONE);
     gtk_widget_set_focus_on_click(btn, FALSE);
+    gtk_widget_set_tooltip_text(btn, "Close tab");
+    atk_object_set_name(gtk_widget_get_accessible(btn), "Close tab");
     g_signal_connect(btn, "clicked", G_CALLBACK(on_tab_close_clicked), d);
-    gtk_box_pack_start(GTK_BOX(box), d->tab_label, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(box), d->tab_label, TRUE, TRUE, 0);
     gtk_box_pack_start(GTK_BOX(box), btn, FALSE, FALSE, 0);
     gtk_widget_show_all(box);
     GtkWidget *tab_event = gtk_event_box_new();
