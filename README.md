@@ -17,6 +17,8 @@ networking, no shell execution, no telemetry.
 - Tabs, split view with synchronized scrolling, and a workspace folder explorer
 - Minimap overview strip beside each editor with a viewport indicator; visibility is controlled from **View → Show Minimap**, **Preferences → Editor → Show minimap**, or `Ctrl+Shift+M`, and remembered between launches
   click it to jump to that part of the document
+- Sticky scroll: the enclosing function or block header stays pinned at
+  the top of the editor when you scroll deep into it
 - Collapsible sidebar: click the **DevEdit logo** in the topbar (or `Ctrl+B`)
 - Pin tabs (★) to protect them from accidental closing
 - Session restore: previous tabs reopen on startup at their last cursor line,

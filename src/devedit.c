@@ -41,6 +41,7 @@
 #include "minimap.h"
 #include "rectsel.h"
 #include "multicur.h"
+#include "sticky.h"
 #include "config.h"
 
 #define DEVEDIT_MAX_FILE_SIZE ((gsize)50u * 1024u * 1024u)
@@ -2780,6 +2781,86 @@ static void on_draw_multicur(GtkWidget *widget, cairo_t *cr, gpointer data)
     }
 }
 
+/* --------------------------- sticky scroll --------------------------- */
+/* Pins the enclosing scope's header line at the top of the viewport
+ * when scrolled past it, so the current function or block stays in
+ * context. Detection lives in src/sticky.c. */
+
+#define STICKY_LOOKBACK 200u
+
+static void on_draw_sticky(GtkWidget *widget, cairo_t *cr, gpointer data)
+{
+    Doc *d = data;
+    if (d == NULL || d->buffer == NULL) return;
+    GtkTextView *view = GTK_TEXT_VIEW(widget);
+    GtkTextBuffer *buffer = gtk_text_view_get_buffer(view);
+
+    GdkRectangle visible;
+    gtk_text_view_get_visible_rect(view, &visible);
+    GtkTextIter first;
+    gint dummy = 0;
+    gtk_text_view_get_line_at_y(view, &first, visible.y, &dummy);
+    gint first_line = gtk_text_iter_get_line(&first);
+    if (first_line <= 0) return;
+
+    guint tab_width = d->indent_width > 0 ? d->indent_width : prefs.tab_width;
+    gint header = sticky_header_line(buffer, first_line, tab_width,
+                                     STICKY_LOOKBACK);
+    if (header < 0 || header >= first_line) return;
+
+    GtkTextIter hs, he;
+    gtk_text_buffer_get_iter_at_line(buffer, &hs, header);
+    he = hs;
+    while (!gtk_text_iter_ends_line(&he)) {
+        if (!gtk_text_iter_forward_char(&he)) break;
+    }
+    g_autofree gchar *text = gtk_text_buffer_get_text(buffer, &hs, &he, TRUE);
+    if (text == NULL || *text == 0) return;
+
+    GdkRGBA bg, border, accent;
+    const ThemeDef *t = cur_theme();
+    if (!gdk_rgba_parse(&bg, t->bg) || !gdk_rgba_parse(&border, t->border) ||
+        !gdk_rgba_parse(&accent, t->accent))
+        return;
+
+    gint hy = 0, hh = 0;
+    gtk_text_view_get_line_yrange(view, &hs, &hy, &hh);
+    gint top_y, bottom_y;
+    gtk_text_view_buffer_to_window_coords(view, GTK_TEXT_WINDOW_WIDGET,
+                                          0, hy, &top_y, &bottom_y);
+    (void)bottom_y;
+    GtkAllocation alloc;
+    gtk_widget_get_allocation(widget, &alloc);
+    gint y = top_y < 0 ? 0 : top_y;
+    if (y + hh > alloc.height) return;
+
+    cairo_save(cr);
+    cairo_set_source_rgba(cr, bg.red, bg.green, bg.blue, 1.0);
+    cairo_rectangle(cr, 0, y, alloc.width, hh);
+    cairo_fill(cr);
+    cairo_set_source_rgba(cr, accent.red, accent.green, accent.blue, 1.0);
+    cairo_rectangle(cr, 0, y, 3, hh);
+    cairo_fill(cr);
+    cairo_set_source_rgba(cr, border.red, border.green, border.blue, 1.0);
+    cairo_rectangle(cr, 0, y + hh - 1, alloc.width, 1);
+    cairo_fill(cr);
+
+    GdkRGBA fg;
+    if (gdk_rgba_parse(&fg, t->text)) {
+        cairo_set_source_rgba(cr, fg.red, fg.green, fg.blue, 1.0);
+        PangoLayout *layout = gtk_widget_create_pango_layout(widget, text);
+        pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
+        pango_layout_set_width(layout, (alloc.width - 16) * PANGO_SCALE);
+        gint lw = 0, lh = 0;
+        pango_layout_get_pixel_size(layout, &lw, &lh);
+        (void)lw;
+        cairo_move_to(cr, 10, y + (hh - lh) / 2);
+        pango_cairo_show_layout(cr, layout);
+        g_object_unref(layout);
+    }
+    cairo_restore(cr);
+}
+
 static Doc *doc_new(const char *path, const char *label)
 {
     Doc *d = g_new0(Doc, 1);
@@ -2856,6 +2937,7 @@ static Doc *doc_new(const char *path, const char *label)
     g_signal_connect_after(d->view, "draw", G_CALLBACK(on_draw_indent_guides), d);
     g_signal_connect_after(d->view, "draw", G_CALLBACK(on_draw_block_selection), d);
     g_signal_connect_after(d->view, "draw", G_CALLBACK(on_draw_multicur), d);
+    g_signal_connect_after(d->view, "draw", G_CALLBACK(on_draw_sticky), d);
     return d;
 }
 
@@ -6440,6 +6522,7 @@ static void on_split(GtkWidget *widget, gpointer data)
     /* The split shares the buffer, so it must honour read-only as well. */
     gtk_text_view_set_editable(GTK_TEXT_VIEW(view), !d->read_only);
     g_signal_connect(view, "key-press-event", G_CALLBACK(on_pair_key), NULL);
+    g_signal_connect_after(view, "draw", G_CALLBACK(on_draw_sticky), d);
     gtk_container_add(GTK_CONTAINER(scroll), view);
     GtkWidget *editor_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     gtk_box_pack_start(GTK_BOX(editor_row), scroll, TRUE, TRUE, 0);
