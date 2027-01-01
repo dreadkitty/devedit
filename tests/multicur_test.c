@@ -60,6 +60,35 @@ static void test_toggle_and_clear(void)
     g_object_unref(buffer);
 }
 
+static void test_remove_at(void)
+{
+    GtkTextBuffer *buffer = gtk_text_buffer_new(NULL);
+    gtk_text_buffer_set_text(buffer, "ab\ncd", -1);
+    MultiCur *mc = multicur_new(buffer);
+    GtkTextIter primary;
+    gtk_text_buffer_get_iter_at_line_offset(buffer, &primary, 0, 1);
+    gtk_text_buffer_place_cursor(buffer, &primary);
+    multicur_toggle_at(mc, 0, 1);
+    CHECK(multicur_count(mc) == 0, "primary cursor position is not duplicated");
+    gtk_text_buffer_insert_at_cursor(buffer, "X", -1);
+    g_autofree gchar *text = NULL;
+    buffer_text(buffer, &text);
+    CHECK(g_strcmp0(text, "aXb\ncd") == 0,
+          "typing at the primary position inserts only once");
+    g_clear_pointer(&text, g_free);
+
+    multicur_toggle_at(mc, 0, 0);
+    multicur_toggle_at(mc, 1, 1);
+
+    CHECK(multicur_remove_at(mc, 0, 0), "remove exact cursor position");
+    CHECK(multicur_count(mc) == 1, "remove exactly one cursor");
+    CHECK(!multicur_remove_at(mc, 0, 0), "removing an absent cursor is harmless");
+    CHECK(multicur_count(mc) == 1, "absent cursor does not change count");
+
+    multicur_free(mc);
+    g_object_unref(buffer);
+}
+
 static void test_insert_text(void)
 {
     GtkTextBuffer *buffer = gtk_text_buffer_new(NULL);
@@ -160,6 +189,9 @@ static void test_collapsed_cursors_are_deduplicated(void)
     GtkTextBuffer *buffer = gtk_text_buffer_new(NULL);
     gtk_text_buffer_set_text(buffer, "ab", -1);
     MultiCur *mc = multicur_new(buffer);
+    GtkTextIter primary;
+    gtk_text_buffer_get_iter_at_line_offset(buffer, &primary, 0, 1);
+    gtk_text_buffer_place_cursor(buffer, &primary);
     multicur_toggle_at(mc, 0, 0);
     multicur_toggle_at(mc, 0, 2);
     CHECK(multicur_count(mc) == 2, "separated cursors are retained");
@@ -200,6 +232,7 @@ int main(int argc, char **argv)
     (void)argc;
     (void)argv;
     test_toggle_and_clear();
+    test_remove_at();
     test_insert_text();
     test_backspace_and_join();
     test_delete_forward_join();

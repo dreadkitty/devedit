@@ -2681,6 +2681,11 @@ static gboolean on_view_key_press_multicur(GtkWidget *view, GdkEventKey *ev,
         gtk_widget_queue_draw(view);
         return TRUE;
     }
+    GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));
+    GtkTextIter primary;
+    gtk_text_buffer_get_iter_at_mark(buffer, &primary, gtk_text_buffer_get_insert(buffer));
+    multicur_remove_at(d->multicur, gtk_text_iter_get_line(&primary),
+                       (guint)gtk_text_iter_get_line_offset(&primary));
     gboolean editable = gtk_text_view_get_editable(GTK_TEXT_VIEW(view));
     if ((ev->state & GDK_CONTROL_MASK) &&
         !(ev->state & (GDK_MOD1_MASK | GDK_SUPER_MASK | GDK_META_MASK)) &&
