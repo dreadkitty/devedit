@@ -6488,6 +6488,21 @@ static guint count_widgets_of_type(GtkWidget *root, GType type)
     return n;
 }
 
+static GtkWidget *find_label_text(GtkWidget *root, const gchar *text)
+{
+    if (root == NULL) return NULL;
+    if (GTK_IS_LABEL(root) &&
+        g_strcmp0(gtk_label_get_text(GTK_LABEL(root)), text) == 0)
+        return root;
+    if (!GTK_IS_CONTAINER(root)) return NULL;
+    GList *children = gtk_container_get_children(GTK_CONTAINER(root));
+    GtkWidget *found = NULL;
+    for (GList *l = children; l != NULL && found == NULL; l = l->next)
+        found = find_label_text(l->data, text);
+    g_list_free(children);
+    return found;
+}
+
 static gint run_smoke_test(void)
 {
     gint failures = 0;
@@ -6501,6 +6516,17 @@ static gint run_smoke_test(void)
     SMOKE_CHECK(app.save_btn != NULL, "save button exists");
     SMOKE_CHECK(app.pos_label != NULL && app.lang_label != NULL,
                 "status bar labels exist");
+
+    if (workspace_explorer_get_root(app.explorer) == NULL) {
+        GtkWidget *explorer = workspace_explorer_widget(app.explorer);
+        SMOKE_CHECK(find_label_text(explorer, "No workspace open") != NULL,
+                    "empty workspace has a clear heading");
+        SMOKE_CHECK(find_label_text(explorer,
+                    "Open a folder to browse files and work across your project.") != NULL,
+                    "empty workspace explains how to get started");
+        SMOKE_CHECK(find_label_text(explorer, "Open Folder") != NULL,
+                    "empty workspace provides an open-folder action");
+    }
 
     GtkWidget *menubar = find_widget_of_type(app.window, GTK_TYPE_MENU_BAR);
     SMOKE_CHECK(menubar != NULL, "menu bar exists");
