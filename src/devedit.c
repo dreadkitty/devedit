@@ -2029,6 +2029,21 @@ static const ThemeDef *cur_theme(void)
     return &dev_themes[CLAMP(prefs.theme, 0, N_THEMES - 1)];
 }
 
+static gchar *theme_scheme_file(const gchar *name)
+{
+    const gchar *dirs[] = {
+        DEEDIT_STYLES_DIR,
+        DEEDIT_INSTALLED_STYLES_DIR,
+        NULL
+    };
+    for (guint i = 0; dirs[i] != NULL; i++) {
+        g_autofree gchar *path = g_build_filename(dirs[i], name, NULL);
+        if (g_file_test(path, G_FILE_TEST_IS_REGULAR))
+            return g_steal_pointer(&path);
+    }
+    return g_build_filename(DEEDIT_STYLES_DIR, name, NULL);
+}
+
 static gchar *theme_css(void)
 {
     const ThemeDef *t = cur_theme();
@@ -7082,7 +7097,7 @@ static gint run_smoke_test(void)
                     gtk_source_style_scheme_get_style(sc, "selection") != NULL,
                     "theme defines canvas styles");
         g_autofree gchar *xmlname = g_strdup_printf("%s.xml", dev_themes[i].scheme);
-        g_autofree gchar *xmlpath = g_build_filename(DEEDIT_STYLES_DIR, xmlname, NULL);
+        g_autofree gchar *xmlpath = theme_scheme_file(xmlname);
         g_autofree gchar *xml = NULL;
         SMOKE_CHECK(g_file_get_contents(xmlpath, &xml, NULL, NULL),
                     "scheme xml readable");
@@ -7137,8 +7152,14 @@ int main(int argc, char **argv)
     } else {
         gtk_init(&argc, &argv);
     }
-    gtk_source_style_scheme_manager_append_search_path(
-        gtk_source_style_scheme_manager_get_default(), DEEDIT_STYLES_DIR);
+    GtkSourceStyleSchemeManager *scheme_manager =
+        gtk_source_style_scheme_manager_get_default();
+    if (g_file_test(DEEDIT_STYLES_DIR, G_FILE_TEST_IS_DIR))
+        gtk_source_style_scheme_manager_append_search_path(
+            scheme_manager, DEEDIT_STYLES_DIR);
+    if (g_file_test(DEEDIT_INSTALLED_STYLES_DIR, G_FILE_TEST_IS_DIR))
+        gtk_source_style_scheme_manager_append_search_path(
+            scheme_manager, DEEDIT_INSTALLED_STYLES_DIR);
     g_set_application_name("DevEdit");
     g_set_prgname("devedit");
     build_ui();
