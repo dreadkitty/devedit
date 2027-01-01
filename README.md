@@ -23,8 +23,8 @@ networking, no shell execution, no telemetry.
 - Pin tabs (★) to protect them from accidental closing
 - Session restore: previous tabs reopen on startup at their last cursor line,
   with pinned and read-only state preserved
-- Crash recovery: unsaved changes are snapshotted automatically and
-  restored on next launch if the editor was killed
+- Crash recovery: unsaved changes (including untitled documents) are
+  snapshotted automatically and restored on next launch if the editor was killed
 - Workspace-wide search, including unsaved open documents, with optional
   regular-expression mode
 - Workspace-wide Replace All: atomically rewrites matching files while
