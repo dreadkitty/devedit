@@ -6743,11 +6743,11 @@ static void build_ui(void)
     devedit_appearance_add_class(topbar, "devedit-topbar");
     /* Explicit sidebar toggle: a logo-shaped button that toggled the
      * sidebar was an invisible affordance. */
-    GtkWidget *brand = gtk_button_new_from_icon_name("panel-left-symbolic",
-                                                     GTK_ICON_SIZE_BUTTON);
-    if (gtk_button_get_image(GTK_BUTTON(brand)) == NULL)
-        gtk_button_set_image(GTK_BUTTON(brand),
-            gtk_image_new_from_icon_name("view-sidebar-symbolic", GTK_ICON_SIZE_BUTTON));
+    GtkIconTheme *icon_theme = gtk_icon_theme_get_default();
+    const gchar *brand_icon =
+        icon_theme != NULL && gtk_icon_theme_has_icon(icon_theme, "panel-left-symbolic")
+            ? "panel-left-symbolic" : "view-sidebar-symbolic";
+    GtkWidget *brand = gtk_button_new_from_icon_name(brand_icon, GTK_ICON_SIZE_BUTTON);
     gtk_button_set_always_show_image(GTK_BUTTON(brand), TRUE);
     gtk_button_set_relief(GTK_BUTTON(brand), GTK_RELIEF_NONE);
     gtk_widget_set_tooltip_text(brand, "Toggle sidebar (Ctrl+B)");
