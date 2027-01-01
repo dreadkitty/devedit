@@ -32,6 +32,7 @@ devedit = executable('devedit',
     'src/sticky.c',
     'src/recovery.c',
     'src/rainbow.c',
+    'src/fuzzy.c',
   ),
   dependencies: deps,
   include_directories: include_directories('.'),
@@ -189,3 +190,12 @@ rainbow_test = executable('rainbow-test',
 )
 
 test('rainbow', rainbow_test)
+
+fuzzy_test = executable('fuzzy-test',
+  sources: files('tests/fuzzy_test.c', 'src/fuzzy.c'),
+  dependencies: deps,
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('fuzzy', fuzzy_test)
