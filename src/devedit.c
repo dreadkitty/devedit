@@ -4999,6 +4999,7 @@ static void cmd_goto_line(void)
     GtkWidget *e = gtk_entry_new();
     gtk_entry_set_activates_default(GTK_ENTRY(e), TRUE);
     gtk_entry_set_placeholder_text(GTK_ENTRY(e), "Line number");
+    atk_object_set_name(gtk_widget_get_accessible(e), "Line number");
     gtk_widget_set_margin_start(e, 12);
     gtk_widget_set_margin_end(e, 12);
     gtk_widget_set_margin_top(e, 12);
@@ -5268,6 +5269,7 @@ static void cmd_qopen(void)
 
         qopen_entry = gtk_entry_new();
         gtk_entry_set_placeholder_text(GTK_ENTRY(qopen_entry), "Search files by name...");
+        atk_object_set_name(gtk_widget_get_accessible(qopen_entry), "Search files by name");
         gtk_widget_set_margin_start(qopen_entry, 8);
         gtk_widget_set_margin_end(qopen_entry, 8);
         gtk_widget_set_margin_top(qopen_entry, 8);
@@ -5925,6 +5927,7 @@ static void cmd_palette_open(void)
 
         palette_entry = gtk_entry_new();
         gtk_entry_set_placeholder_text(GTK_ENTRY(palette_entry), "Type a command...");
+        atk_object_set_name(gtk_widget_get_accessible(palette_entry), "Search commands");
         gtk_widget_set_margin_start(palette_entry, 8);
         gtk_widget_set_margin_end(palette_entry, 8);
         gtk_widget_set_margin_top(palette_entry, 8);
@@ -6460,6 +6463,7 @@ static void build_search_bar(GtkWidget *vbox)
     gtk_box_pack_start(GTK_BOX(app.search_bar), find_row, FALSE, FALSE, 0);
     app.search_entry = gtk_entry_new();
     gtk_entry_set_placeholder_text(GTK_ENTRY(app.search_entry), "Find\u2026");
+    atk_object_set_name(gtk_widget_get_accessible(app.search_entry), "Find in document");
     gtk_widget_set_size_request(app.search_entry, 220, -1);
     g_signal_connect(app.search_entry, "changed", G_CALLBACK(on_search_changed), NULL);
     g_signal_connect(app.search_entry, "activate", G_CALLBACK(on_search_entry_activate), NULL);
@@ -6509,6 +6513,7 @@ static void build_search_bar(GtkWidget *vbox)
     gtk_box_pack_start(GTK_BOX(app.search_bar), app.replace_row, FALSE, FALSE, 0);
     app.replace_entry = gtk_entry_new();
     gtk_entry_set_placeholder_text(GTK_ENTRY(app.replace_entry), "Replace\u2026");
+    atk_object_set_name(gtk_widget_get_accessible(app.replace_entry), "Replace with");
     gtk_widget_set_size_request(app.replace_entry, 220, -1);
     gtk_box_pack_start(GTK_BOX(app.replace_row), app.replace_entry, TRUE, TRUE, 0);
     GtkWidget *repl_btn = gtk_button_new_with_label("Replace");
@@ -6997,6 +7002,14 @@ static gint run_smoke_test(void)
     SMOKE_CHECK(app.window != NULL, "main window exists");
     SMOKE_CHECK(app.notebook != NULL, "notebook exists");
     SMOKE_CHECK(app.search_bar != NULL, "search bar exists");
+    SMOKE_CHECK(g_strcmp0(atk_object_get_name(
+                    gtk_widget_get_accessible(app.search_entry)),
+                    "Find in document") == 0,
+                "find entry has a descriptive accessible name");
+    SMOKE_CHECK(g_strcmp0(atk_object_get_name(
+                    gtk_widget_get_accessible(app.replace_entry)),
+                    "Replace with") == 0,
+                "replace entry has a descriptive accessible name");
     SMOKE_CHECK(app.minimap_item != NULL, "View menu has a minimap visibility toggle");
     Doc *smoke_doc = current_doc();
     SMOKE_CHECK(smoke_doc != NULL && smoke_doc->minimap != NULL,
