@@ -7019,6 +7019,17 @@ static gint run_smoke_test(void)
     SMOKE_CHECK(app.save_btn != NULL, "save button exists");
     SMOKE_CHECK(app.pos_label != NULL && app.lang_label != NULL,
                 "status bar labels exist");
+    if (app.ins_control != NULL && current_doc() != NULL) {
+        Doc *status_doc = current_doc();
+        gboolean was_editable =
+            gtk_text_view_get_editable(GTK_TEXT_VIEW(status_doc->view));
+        gtk_text_view_set_editable(GTK_TEXT_VIEW(status_doc->view), FALSE);
+        refresh_ui();
+        SMOKE_CHECK(!gtk_widget_get_sensitive(app.ins_control),
+                    "insert mode control is disabled for read-only documents");
+        gtk_text_view_set_editable(GTK_TEXT_VIEW(status_doc->view), was_editable);
+        refresh_ui();
+    }
     GtkWidget *explorer_widget = workspace_explorer_widget(app.explorer);
     GtkWidget *open_workspace_button = find_widget_tooltip(
         explorer_widget, "Open workspace folder");
