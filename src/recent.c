@@ -46,6 +46,8 @@ void dev_recent_clear(void)
 
 void dev_recent_load(GKeyFile *kf)
 {
+    /* Loading represents a complete persisted snapshot, not an append. */
+    dev_recent_clear();
     gsize n = 0;
     g_auto(GStrv) list = g_key_file_get_string_list(kf, "recent", "files", &n, NULL);
     if (list != NULL) {

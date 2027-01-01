@@ -73,6 +73,21 @@ int main(void)
     CHECK(strcmp(dev_recent_paths()[1], "/q.txt") == 0);
     g_key_file_free(kf);
 
+    /* A second load replaces the previous snapshot instead of appending. */
+    kf = g_key_file_new();
+    const gchar *replacement_list[] = { "/replacement.txt", NULL };
+    g_key_file_set_string_list(kf, "recent", "files", replacement_list, 1);
+    dev_recent_load(kf);
+    CHECK(dev_recent_count() == 1);
+    CHECK(strcmp(dev_recent_paths()[0], "/replacement.txt") == 0);
+    g_key_file_free(kf);
+
+    /* Loading a key file with no recent group clears the previous snapshot. */
+    kf = g_key_file_new();
+    dev_recent_load(kf);
+    CHECK(dev_recent_count() == 0);
+    g_key_file_free(kf);
+
     dev_recent_clear();
     if (failures == 0) {
         printf("recent: all tests passed\n");
