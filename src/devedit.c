@@ -4128,10 +4128,11 @@ static GtkWidget *preferences_spin(GtkWidget *grid, const char *label,
                                    gdouble value, gdouble min, gdouble max,
                                    gint row)
 {
-    GtkWidget *caption = gtk_label_new(label);
+    GtkWidget *caption = gtk_label_new_with_mnemonic(label);
     gtk_label_set_xalign(GTK_LABEL(caption), 0.0);
     GtkWidget *spin = gtk_spin_button_new_with_range(min, max, 1.0);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin), value);
+    gtk_label_set_mnemonic_widget(GTK_LABEL(caption), spin);
     gtk_widget_set_hexpand(spin, FALSE);
     gtk_grid_attach(GTK_GRID(grid), caption, 0, row, 1, 1);
     gtk_grid_attach(GTK_GRID(grid), spin, 1, row, 1, 1);
@@ -4171,7 +4172,7 @@ static void on_preferences(GtkWidget *w, gpointer data)
                                              prefs.indent_guides, 5);
     GtkWidget *c_br = preferences_check(editor_grid, "Highlight matching brackets",
                                          prefs.bracket_match, 6);
-    GtkWidget *s_mar = preferences_spin(editor_grid, "Right margin column",
+    GtkWidget *s_mar = preferences_spin(editor_grid, "Right margin _column",
                                          prefs.margin_pos, 1.0, 1000.0, 7);
     GtkWidget *c_minimap = preferences_check(editor_grid, "Show minimap",
                                               prefs.minimap, 8);
@@ -4182,7 +4183,7 @@ static void on_preferences(GtkWidget *w, gpointer data)
                                          prefs.insert_spaces, 0);
     GtkWidget *c_ai = preferences_check(indent_grid, "Automatically indent new lines",
                                          prefs.auto_indent, 1);
-    GtkWidget *s_tab = preferences_spin(indent_grid, "Tab width",
+    GtkWidget *s_tab = preferences_spin(indent_grid, "Tab _width",
                                          prefs.tab_width, 1.0, 16.0, 2);
 
     GtkWidget *files_grid = preferences_grid(
