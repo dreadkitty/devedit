@@ -12,9 +12,15 @@ void dev_mru_touch(DevMru *mru, gpointer item)
 
 void dev_mru_forget(DevMru *mru, gpointer item)
 {
-    mru->items = g_list_remove(mru->items, item);
-    if (mru->depth >= g_list_length(mru->items))
-        mru->depth_valid = FALSE;
+    if (item == NULL) return;
+    GList *link = g_list_find(mru->items, item);
+    if (link == NULL) return;
+
+    mru->items = g_list_delete_link(mru->items, link);
+    /* Removing any tab changes the order beneath an active cycle. Reset
+     * instead of letting the saved depth silently point at another tab. */
+    mru->depth = 0;
+    mru->depth_valid = FALSE;
 }
 
 gpointer dev_mru_head(const DevMru *mru)
