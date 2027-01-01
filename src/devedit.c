@@ -6011,6 +6011,7 @@ static void on_split(GtkWidget *widget, gpointer data)
     GtkWidget *close = gtk_button_new_from_icon_name("window-close-symbolic", GTK_ICON_SIZE_MENU);
     gtk_button_set_relief(GTK_BUTTON(close), GTK_RELIEF_NONE);
     gtk_widget_set_tooltip_text(close, "Close split view");
+    atk_object_set_name(gtk_widget_get_accessible(close), "Close split view");
     g_signal_connect(close, "clicked", G_CALLBACK(on_close_split), NULL);
     gtk_box_pack_start(GTK_BOX(header), label, TRUE, TRUE, 0);
     gtk_box_pack_end(GTK_BOX(header), close, FALSE, FALSE, 0);
@@ -6068,27 +6069,33 @@ static void build_search_bar(GtkWidget *vbox)
     gtk_box_pack_start(GTK_BOX(find_row), app.search_entry, TRUE, TRUE, 0);
     app.s_case = gtk_toggle_button_new_with_label("Aa");
     gtk_widget_set_tooltip_text(app.s_case, "Case sensitive");
+    atk_object_set_name(gtk_widget_get_accessible(app.s_case), "Case sensitive");
     g_signal_connect(app.s_case, "toggled", G_CALLBACK(on_search_toggle), NULL);
     gtk_box_pack_start(GTK_BOX(find_row), app.s_case, FALSE, FALSE, 0);
     app.s_word = gtk_toggle_button_new_with_label("W");
     gtk_widget_set_tooltip_text(app.s_word, "Whole word");
+    atk_object_set_name(gtk_widget_get_accessible(app.s_word), "Whole word");
     g_signal_connect(app.s_word, "toggled", G_CALLBACK(on_search_toggle), NULL);
     gtk_box_pack_start(GTK_BOX(find_row), app.s_word, FALSE, FALSE, 0);
     app.s_regex = gtk_toggle_button_new_with_label(".*");
     gtk_widget_set_tooltip_text(app.s_regex, "Regular expression");
+    atk_object_set_name(gtk_widget_get_accessible(app.s_regex), "Regular expression");
     g_signal_connect(app.s_regex, "toggled", G_CALLBACK(on_search_toggle), NULL);
     gtk_box_pack_start(GTK_BOX(find_row), app.s_regex, FALSE, FALSE, 0);
     app.s_wrap = gtk_toggle_button_new_with_label("\u21BB");
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(app.s_wrap), TRUE);
     gtk_widget_set_tooltip_text(app.s_wrap, "Wrap around");
+    atk_object_set_name(gtk_widget_get_accessible(app.s_wrap), "Wrap around");
     g_signal_connect(app.s_wrap, "toggled", G_CALLBACK(on_search_toggle), NULL);
     gtk_box_pack_start(GTK_BOX(find_row), app.s_wrap, FALSE, FALSE, 0);
     GtkWidget *prev_btn = gtk_button_new_with_label("\u2191");
     gtk_widget_set_tooltip_text(prev_btn, "Previous (Shift+F3)");
+    atk_object_set_name(gtk_widget_get_accessible(prev_btn), "Previous match");
     g_signal_connect(prev_btn, "clicked", G_CALLBACK(on_search_prev), NULL);
     gtk_box_pack_start(GTK_BOX(find_row), prev_btn, FALSE, FALSE, 0);
     GtkWidget *next_btn = gtk_button_new_with_label("\u2193");
     gtk_widget_set_tooltip_text(next_btn, "Next (F3)");
+    atk_object_set_name(gtk_widget_get_accessible(next_btn), "Next match");
     g_signal_connect(next_btn, "clicked", G_CALLBACK(on_search_next), NULL);
     gtk_box_pack_start(GTK_BOX(find_row), next_btn, FALSE, FALSE, 0);
     app.count_label = gtk_label_new("");
@@ -6098,6 +6105,7 @@ static void build_search_bar(GtkWidget *vbox)
     GtkWidget *close_btn = gtk_button_new_with_label("\u00D7");
     gtk_button_set_relief(GTK_BUTTON(close_btn), GTK_RELIEF_NONE);
     gtk_widget_set_tooltip_text(close_btn, "Close (Escape)");
+    atk_object_set_name(gtk_widget_get_accessible(close_btn), "Close search bar");
     g_signal_connect(close_btn, "clicked", G_CALLBACK(on_search_close), NULL);
     gtk_box_pack_start(GTK_BOX(find_row), close_btn, FALSE, FALSE, 0);
     app.replace_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
@@ -6580,6 +6588,23 @@ static gint run_smoke_test(void)
     SMOKE_CHECK(app.window != NULL, "main window exists");
     SMOKE_CHECK(app.notebook != NULL, "notebook exists");
     SMOKE_CHECK(app.search_bar != NULL, "search bar exists");
+    const struct { const gchar *tooltip; const gchar *name; } search_controls[] = {
+        { "Case sensitive", "Case sensitive" },
+        { "Whole word", "Whole word" },
+        { "Regular expression", "Regular expression" },
+        { "Wrap around", "Wrap around" },
+        { "Previous (Shift+F3)", "Previous match" },
+        { "Next (F3)", "Next match" },
+        { "Close (Escape)", "Close search bar" }
+    };
+    for (guint i = 0; i < G_N_ELEMENTS(search_controls); i++) {
+        GtkWidget *control = find_widget_tooltip(
+            app.search_bar, search_controls[i].tooltip);
+        SMOKE_CHECK(control != NULL &&
+                    g_strcmp0(atk_object_get_name(gtk_widget_get_accessible(
+                        control)), search_controls[i].name) == 0,
+                    "search bar control has a descriptive accessible name");
+    }
     SMOKE_CHECK(app.save_btn != NULL, "save button exists");
     SMOKE_CHECK(app.pos_label != NULL && app.lang_label != NULL,
                 "status bar labels exist");
