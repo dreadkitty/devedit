@@ -90,7 +90,7 @@ static void test_untitled(void)
     CHECK(recovery_read(file, &doc_path, &text, &error),
           "read untitled snapshot");
     CHECK(doc_path == NULL, "untitled snapshot has no doc path");
-    CHECK(g_strcmp0(text, "updated note\n"), "updated text preserved");
+    CHECK(g_strcmp0(text, "updated note\n") == 0, "updated text preserved");
     g_free(doc_path);
     g_free(text);
 
