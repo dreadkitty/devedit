@@ -6622,9 +6622,13 @@ static void build_search_bar(GtkWidget *vbox)
     gtk_widget_set_size_request(app.replace_entry, 220, -1);
     gtk_box_pack_start(GTK_BOX(app.replace_row), app.replace_entry, TRUE, TRUE, 0);
     GtkWidget *repl_btn = gtk_button_new_with_label("Replace");
+    gtk_widget_set_tooltip_text(repl_btn, "Replace current match");
+    atk_object_set_name(gtk_widget_get_accessible(repl_btn), "Replace current match");
     g_signal_connect(repl_btn, "clicked", G_CALLBACK(on_replace_one), NULL);
     gtk_box_pack_start(GTK_BOX(app.replace_row), repl_btn, FALSE, FALSE, 0);
-    GtkWidget *repl_all_btn = gtk_button_new_with_label("All");
+    GtkWidget *repl_all_btn = gtk_button_new_with_label("Replace All");
+    gtk_widget_set_tooltip_text(repl_all_btn, "Replace all matches");
+    atk_object_set_name(gtk_widget_get_accessible(repl_all_btn), "Replace all matches");
     g_signal_connect(repl_all_btn, "clicked", G_CALLBACK(on_replace_all_clicked), NULL);
     gtk_box_pack_start(GTK_BOX(app.replace_row), repl_all_btn, FALSE, FALSE, 0);
     app.search_msg = gtk_label_new("");
@@ -7150,6 +7154,8 @@ static gint run_smoke_test(void)
         { "Wrap around", "Wrap around" },
         { "Previous (Shift+F3)", "Previous match" },
         { "Next (F3)", "Next match" },
+        { "Replace current match", "Replace current match" },
+        { "Replace all matches", "Replace all matches" },
         { "Close (Escape)", "Close search bar" }
     };
     for (guint i = 0; i < G_N_ELEMENTS(search_controls); i++) {
