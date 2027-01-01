@@ -13,6 +13,8 @@ deps = [
 # build time. Rebuild after moving the source tree.
 conf = configuration_data()
 conf.set_quoted('DEEDIT_STYLES_DIR', meson.current_source_dir() / 'data' / 'styles')
+conf.set_quoted('DEEDIT_INSTALLED_STYLES_DIR',
+  get_option('prefix') / get_option('datadir') / 'devedit' / 'styles')
 configure_file(output: 'config.h', configuration: conf)
 
 devedit = executable('devedit',
@@ -163,6 +165,8 @@ install_data('devedit.desktop',
   install_dir: get_option('datadir') / 'applications')
 install_data('devedit.svg',
   install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'apps')
+install_subdir('data/styles',
+  install_dir: get_option('datadir') / 'devedit')
 
 multicur_test = executable('multicur-test',
   sources: files('tests/multicur_test.c', 'src/multicur.c'),
