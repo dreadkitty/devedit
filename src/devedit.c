@@ -3362,6 +3362,7 @@ static gboolean recovery_enabled = TRUE; /* false in test modes */
 
 static void recovery_clear_snapshot(Doc *d)
 {
+    if (!recovery_enabled) return;
     if (d->recovery_file != NULL) {
         recovery_remove_file(d->recovery_file, NULL);
         g_clear_pointer(&d->recovery_file, g_free);
