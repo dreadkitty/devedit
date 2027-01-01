@@ -167,10 +167,63 @@ static void test_empty(void)
     g_array_unref(a);
 }
 
+static guint critical_count = 0;
+
+static void count_critical(const gchar *domain, GLogLevelFlags level,
+                           const gchar *message, gpointer data)
+{
+    (void)domain; (void)level; (void)message; (void)data;
+    critical_count++;
+}
+
+/* Regression test: tag creation must not call gtk_text_tag_set_priority()
+ * with an arbitrary value — priorities are table slot indices, and any
+ * invalid call logs a critical (once per tag per buffer in the app). */
+static void test_create_tags_no_criticals(void)
+{
+    const gchar *colors[RAINBOW_COLOR_COUNT] = {
+        "#e06c75", "#e5c07b", "#98c379", "#56b6c2", "#61afef", "#c678dd"
+    };
+    GtkTextBuffer *buffer = gtk_text_buffer_new(NULL);
+    GtkTextTagTable *table = gtk_text_buffer_get_tag_table(buffer);
+    GtkTextTag *other = gtk_text_tag_new("other");
+    gtk_text_tag_table_add(table, other);
+    g_object_unref(other);
+    const gint other_priority =
+        gtk_text_tag_get_priority(gtk_text_tag_table_lookup(table, "other"));
+
+    GLogFunc old_handler = g_log_set_default_handler(count_critical, NULL);
+    critical_count = 0;
+    rainbow_create_tags(buffer, colors);
+    rainbow_create_tags(buffer, colors);
+    g_log_set_default_handler(old_handler, NULL);
+    CHECK(critical_count == 0, "tag creation logs no criticals");
+
+    for (guint i = 0; i < RAINBOW_COLOR_COUNT; i++) {
+        g_autofree gchar *name = g_strdup_printf("rainbow-%u", i);
+        GtkTextTag *tag = gtk_text_tag_table_lookup(table, name);
+        CHECK(tag != NULL, "rainbow tag exists in table");
+        if (tag == NULL) continue;
+        CHECK(gtk_text_tag_get_priority(tag) > other_priority,
+              "rainbow tag overlays pre-existing tags");
+        GtkTextTag *ref = gtk_text_tag_new("ref");
+        g_object_set(ref, "foreground", colors[i], NULL);
+        GdkColor *gc = NULL, *want = NULL;
+        g_object_get(tag, "foreground-gdk", &gc, NULL);
+        g_object_get(ref, "foreground-gdk", &want, NULL);
+        CHECK(gc != NULL && want != NULL && gc->red == want->red &&
+              gc->green == want->green && gc->blue == want->blue,
+              "rainbow tag foreground matches theme");
+        if (gc != NULL) g_free(gc);
+        if (want != NULL) g_free(want);
+        g_object_unref(ref);
+    }
+    g_object_unref(buffer);
+}
+
 int main(int argc, char **argv)
 {
-    (void)argc;
-    (void)argv;
+    gboolean have_display = gtk_init_check(&argc, &argv);
     test_simple();
     test_nested();
     test_offsets_and_text();
@@ -180,6 +233,8 @@ int main(int argc, char **argv)
     test_unbalanced();
     test_multibyte();
     test_empty();
+    /* Tag properties need GDK types, which only register with a display. */
+    if (have_display) test_create_tags_no_criticals();
     if (failures == 0) g_print("rainbow: all tests passed\n");
     return failures == 0 ? 0 : 1;
 }
