@@ -74,18 +74,29 @@ static void test_untitled(void)
 {
     GError *error = NULL;
     gchar *file = NULL;
-    CHECK(recovery_write_untitled("quick note\n", &file, &error),
+    CHECK(recovery_write_untitled("quick note\n", NULL, &file, &error),
           "write untitled snapshot");
     CHECK(file != NULL, "untitled snapshot has file path");
+
+    gchar *updated_file = NULL;
+    CHECK(recovery_write_untitled("updated note\n", file, &updated_file, &error),
+          "update untitled snapshot");
+    CHECK(g_strcmp0(file, updated_file) == 0,
+          "repeated snapshots reuse the same file");
+    g_free(file);
+    file = updated_file;
+
     gchar *doc_path = (gchar *)0x1, *text = NULL;
     CHECK(recovery_read(file, &doc_path, &text, &error),
           "read untitled snapshot");
     CHECK(doc_path == NULL, "untitled snapshot has no doc path");
-    CHECK(g_strcmp0(text, "quick note\n") == 0, "untitled text preserved");
+    CHECK(g_strcmp0(text, "updated note\n"), "updated text preserved");
     g_free(doc_path);
     g_free(text);
 
     GList *entries = recovery_scan(&error);
+    CHECK(g_list_length(entries) == 1,
+          "repeated snapshots do not create duplicate recovery entries");
     gboolean found = FALSE;
     for (GList *l = entries; l != NULL; l = l->next) {
         RecoveryEntry *e = l->data;
