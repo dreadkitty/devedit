@@ -5813,7 +5813,7 @@ static GtkWidget *status_choice(GtkWidget *menu, const gchar *label, gint kind, 
 
 static gboolean on_status_press(GtkWidget *widget, GdkEventButton *event, gpointer data)
 {
-    if (event->button != 1) return FALSE;
+    if (event != NULL && event->button != 1) return FALSE;
     Doc *d = current_doc();
     if (d == NULL || d->io_busy) return FALSE;
     gint kind = GPOINTER_TO_INT(data);
@@ -5848,8 +5848,17 @@ static gboolean on_status_press(GtkWidget *widget, GdkEventButton *event, gpoint
     g_signal_connect_swapped(menu, "deactivate", G_CALLBACK(gtk_widget_destroy), menu);
     gtk_widget_show_all(menu);
     gtk_menu_popup_at_widget(GTK_MENU(menu), widget, GDK_GRAVITY_SOUTH_WEST,
-                             GDK_GRAVITY_NORTH_WEST, (GdkEvent *)event);
+                             GDK_GRAVITY_NORTH_WEST,
+                             event != NULL ? (GdkEvent *)event : NULL);
     return TRUE;
+}
+
+static gboolean on_status_key_press(GtkWidget *widget, GdkEventKey *event,
+                                      gpointer data)
+{
+    if (event->keyval != GDK_KEY_Return && event->keyval != GDK_KEY_KP_Enter &&
+        event->keyval != GDK_KEY_space) return FALSE;
+    return on_status_press(widget, NULL, data);
 }
 
 static GtkWidget *status_control(GtkWidget *label, gint kind, const gchar *tooltip)
@@ -5859,7 +5868,12 @@ static GtkWidget *status_control(GtkWidget *label, gint kind, const gchar *toolt
     devedit_appearance_add_class(event_box, "devedit-status-control");
     gtk_container_add(GTK_CONTAINER(event_box), label);
     gtk_widget_set_tooltip_text(event_box, tooltip);
+    gtk_widget_set_can_focus(event_box, TRUE);
+    gtk_widget_set_focus_on_click(event_box, TRUE);
+    atk_object_set_name(gtk_widget_get_accessible(event_box), tooltip);
     g_signal_connect(event_box, "button-press-event", G_CALLBACK(on_status_press),
+                     GINT_TO_POINTER(kind));
+    g_signal_connect(event_box, "key-press-event", G_CALLBACK(on_status_key_press),
                      GINT_TO_POINTER(kind));
     return event_box;
 }
