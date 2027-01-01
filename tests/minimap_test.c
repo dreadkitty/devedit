@@ -119,6 +119,9 @@ static void test_weak_view_lifetime(void)
     gtk_text_buffer_set_text(buffer, "one\ntwo\n", -1);
     GtkWidget *view = gtk_text_view_new_with_buffer(buffer);
     g_object_ref_sink(view);
+    GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
+    g_object_ref_sink(scroll);
+    gtk_container_add(GTK_CONTAINER(scroll), view);
 
     GtkWidget *mm = devedit_minimap_new(GTK_TEXT_VIEW(view));
     g_object_ref_sink(mm);
@@ -132,7 +135,8 @@ static void test_weak_view_lifetime(void)
                                 "#313244");
 
     /* Destroy the view first: the minimap must survive via weak pointer. */
-    gtk_widget_destroy(view);
+    gtk_widget_destroy(scroll);
+    g_object_unref(scroll);
     g_object_unref(view);
     gtk_widget_destroy(mm);
     g_object_unref(mm);
