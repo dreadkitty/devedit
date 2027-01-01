@@ -43,14 +43,19 @@ jobs:
       - name: Run tests
         run: xvfb-run -a meson test -C build --print-errorlogs
 
-      - name: Stage install and verify bundled themes
+      - name: Verify installed themes and license notices
         run: |
-          stage="$RUNNER_TEMP/devedit-stage"
-          meson install -C build --destdir "$stage"
-          styles="$stage/usr/local/share/devedit/styles"
+          prefix="$RUNNER_TEMP/devedit-prefix"
+          meson configure build --prefix "$prefix"
+          meson compile -C build
+          meson install -C build
+          styles="$prefix/share/devedit/styles"
+          licenses="$prefix/share/licenses/devedit"
           test -d "$styles"
           test "$(find "$styles" -maxdepth 1 -type f -name '*.xml' | wc -l)" -eq 6
-          licenses="$stage/usr/local/share/licenses/devedit"
           test -f "$licenses/LICENSE"
           test -f "$licenses/COPYING.LESSER"
           test -f "$licenses/THIRD_PARTY_NOTICES.md"
+          mv data/styles data/styles.disabled
+          trap 'mv data/styles.disabled data/styles' EXIT
+          xvfb-run -a "$prefix/bin/devedit" --smoke-test
