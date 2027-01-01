@@ -167,6 +167,8 @@ install_data('devedit.svg',
   install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'apps')
 install_subdir('data/styles',
   install_dir: get_option('datadir') / 'devedit')
+install_data('LICENSE', 'COPYING.LESSER', 'THIRD_PARTY_NOTICES.md',
+  install_dir: get_option('datadir') / 'licenses' / 'devedit')
 
 multicur_test = executable('multicur-test',
   sources: files('tests/multicur_test.c', 'src/multicur.c'),

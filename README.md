@@ -194,4 +194,7 @@ tests/          regression test suites and the save-race interposer
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+The DevEdit application is licensed under Apache-2.0; the bundled
+GtkSourceView-derived Graphite style scheme retains LGPL-2.1-or-later terms.
+See [LICENSE](LICENSE), [COPYING.LESSER](COPYING.LESSER), and
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

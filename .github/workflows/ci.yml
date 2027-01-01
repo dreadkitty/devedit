@@ -50,3 +50,7 @@ jobs:
           styles="$stage/usr/local/share/devedit/styles"
           test -d "$styles"
           test "$(find "$styles" -maxdepth 1 -type f -name '*.xml' | wc -l)" -eq 6
+          licenses="$stage/usr/local/share/licenses/devedit"
+          test -f "$licenses/LICENSE"
+          test -f "$licenses/COPYING.LESSER"
+          test -f "$licenses/THIRD_PARTY_NOTICES.md"
