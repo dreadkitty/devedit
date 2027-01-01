@@ -45,8 +45,9 @@ gboolean recovery_read(const gchar *file_path, gchar **doc_path_out,
 
 /* Writes an untitled-document snapshot under a unique generated file
  * name; the resulting file path is returned in file_path_out. */
-gboolean recovery_write_untitled(const gchar *text, gchar **file_path_out,
-                                 GError **error);
+gboolean recovery_write_untitled(const gchar *text,
+                                 const gchar *existing_file_path,
+                                 gchar **file_path_out, GError **error);
 
 /* Removes a snapshot by its file path. Missing files are not an error. */
 gboolean recovery_remove_file(const gchar *file_path, GError **error);
