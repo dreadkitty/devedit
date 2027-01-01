@@ -34,6 +34,27 @@ static void mark_set_line_col(GtkTextBuffer *buffer, GtkTextMark *mark,
     gtk_text_buffer_move_mark(buffer, mark, &it);
 }
 
+static void multicur_remove_duplicates(MultiCur *mc)
+{
+    if (mc == NULL) return;
+    for (guint i = 0; i < mc->marks->len; i++) {
+        GtkTextIter a;
+        gtk_text_buffer_get_iter_at_mark(mc->buffer, &a,
+            g_array_index(mc->marks, GtkTextMark *, i));
+        for (guint j = i + 1; j < mc->marks->len; ) {
+            GtkTextIter b;
+            GtkTextMark *mark = g_array_index(mc->marks, GtkTextMark *, j);
+            gtk_text_buffer_get_iter_at_mark(mc->buffer, &b, mark);
+            if (gtk_text_iter_equal(&a, &b)) {
+                gtk_text_buffer_delete_mark(mc->buffer, mark);
+                g_array_remove_index(mc->marks, j);
+            } else {
+                j++;
+            }
+        }
+    }
+}
+
 MultiCur *multicur_new(GtkTextBuffer *buffer)
 {
     g_return_val_if_fail(GTK_IS_TEXT_BUFFER(buffer), NULL);
@@ -106,18 +127,21 @@ gboolean multicur_insert_text(MultiCur *mc, const gchar *text)
 {
     if (mc == NULL || mc->marks->len == 0 || text == NULL || *text == 0)
         return FALSE;
+    multicur_remove_duplicates(mc);
     for (guint i = 0; i < mc->marks->len; i++) {
         GtkTextMark *mark = g_array_index(mc->marks, GtkTextMark *, i);
         GtkTextIter it;
         gtk_text_buffer_get_iter_at_mark(mc->buffer, &it, mark);
         gtk_text_buffer_insert(mc->buffer, &it, text, -1);
     }
+    multicur_remove_duplicates(mc);
     return TRUE;
 }
 
 gboolean multicur_backspace(MultiCur *mc)
 {
     if (mc == NULL || mc->marks->len == 0) return FALSE;
+    multicur_remove_duplicates(mc);
     gboolean any = FALSE;
     for (guint i = 0; i < mc->marks->len; i++) {
         GtkTextMark *mark = g_array_index(mc->marks, GtkTextMark *, i);
@@ -129,12 +153,14 @@ gboolean multicur_backspace(MultiCur *mc)
             any = TRUE;
         }
     }
+    multicur_remove_duplicates(mc);
     return any;
 }
 
 gboolean multicur_delete_forward(MultiCur *mc)
 {
     if (mc == NULL || mc->marks->len == 0) return FALSE;
+    multicur_remove_duplicates(mc);
     gboolean any = FALSE;
     for (guint i = 0; i < mc->marks->len; i++) {
         GtkTextMark *mark = g_array_index(mc->marks, GtkTextMark *, i);
@@ -146,12 +172,14 @@ gboolean multicur_delete_forward(MultiCur *mc)
             any = TRUE;
         }
     }
+    multicur_remove_duplicates(mc);
     return any;
 }
 
 gboolean multicur_move(MultiCur *mc, MultiCurMove dir)
 {
     if (mc == NULL || mc->marks->len == 0) return FALSE;
+    multicur_remove_duplicates(mc);
     for (guint i = 0; i < mc->marks->len; i++) {
         GtkTextMark *mark = g_array_index(mc->marks, GtkTextMark *, i);
         if (dir == MC_LEFT || dir == MC_RIGHT) {
@@ -173,5 +201,6 @@ gboolean multicur_move(MultiCur *mc, MultiCurMove dir)
             mark_set_line_col(mc->buffer, mark, target, col);
         }
     }
+    multicur_remove_duplicates(mc);
     return TRUE;
 }
