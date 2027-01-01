@@ -56,6 +56,11 @@ gchar **dev_completion_candidates_multi(GtkTextBuffer *const *buffers,
                                         const gchar *prefix,
                                         const gchar *exclude_word)
 {
+    /* A missing buffer array is valid only when the requested count is zero.
+     * A NULL prefix cannot match any word, so return the usual empty vector. */
+    if (prefix == NULL || (buffers == NULL && n_buffers != 0))
+        return g_new0(gchar *, 1);
+
     GHashTable *seen = g_hash_table_new(g_str_hash, g_str_equal);
     GPtrArray *words = g_ptr_array_new();
     for (guint i = 0; i < n_buffers; i++) {

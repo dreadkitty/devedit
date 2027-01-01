@@ -242,6 +242,18 @@ static void test_candidates_multi(void)
     CHECK(g_strv_length(c) == 2, "NULL buffers are skipped");
     g_strfreev(c);
 
+    c = dev_completion_candidates_multi(NULL, 0, "alp", NULL);
+    CHECK(c != NULL && c[0] == NULL, "NULL array with zero buffers is empty");
+    g_strfreev(c);
+
+    c = dev_completion_candidates_multi(NULL, 1, "alp", NULL);
+    CHECK(c != NULL && c[0] == NULL, "NULL array with nonzero count is safe");
+    g_strfreev(c);
+
+    c = dev_completion_candidates_multi(dirs, 2, NULL, NULL);
+    CHECK(c != NULL && c[0] == NULL, "NULL prefix produces no candidates");
+    g_strfreev(c);
+
     g_object_unref(a);
     g_object_unref(b);
 }
