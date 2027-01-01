@@ -4008,16 +4008,21 @@ static void on_toggle_right_margin(GtkCheckMenuItem *item, gpointer data)
     apply_prefs_to_all();
 }
 
+static void apply_minimap_visibility(gboolean visible)
+{
+    prefs.minimap = visible;
+    for (GList *l = all_docs; l != NULL; l = l->next) {
+        Doc *d = l->data;
+        if (d->minimap != NULL)
+            gtk_widget_set_visible(d->minimap, visible);
+    }
+}
+
 static void on_toggle_minimap(GtkCheckMenuItem *item, gpointer data)
 {
     (void)data;
     if (app.ui_updating) return;
-    prefs.minimap = gtk_check_menu_item_get_active(item);
-    for (GList *l = all_docs; l != NULL; l = l->next) {
-        Doc *d = l->data;
-        if (d->minimap != NULL)
-            gtk_widget_set_visible(d->minimap, prefs.minimap);
-    }
+    apply_minimap_visibility(gtk_check_menu_item_get_active(item));
     prefs_save();
 }
 
@@ -4132,8 +4137,8 @@ static void on_preferences(GtkWidget *w, gpointer data)
     GtkWidget *dlg = gtk_dialog_new_with_buttons("Preferences", GTK_WINDOW(app.window),
         GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
         "_Cancel", GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_OK, NULL);
-    gtk_window_set_default_size(GTK_WINDOW(dlg), 500, 430);
-    gtk_window_set_resizable(GTK_WINDOW(dlg), FALSE);
+    gtk_window_set_default_size(GTK_WINDOW(dlg), 520, 480);
+    gtk_window_set_resizable(GTK_WINDOW(dlg), TRUE);
 
     GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dlg));
     GtkWidget *notebook = gtk_notebook_new();
@@ -4161,6 +4166,8 @@ static void on_preferences(GtkWidget *w, gpointer data)
                                          prefs.bracket_match, 6);
     GtkWidget *s_mar = preferences_spin(editor_grid, "Right margin column",
                                          prefs.margin_pos, 1.0, 1000.0, 7);
+    GtkWidget *c_minimap = preferences_check(editor_grid, "Show minimap",
+                                              prefs.minimap, 8);
 
     GtkWidget *indent_grid = preferences_grid(
         preferences_page(notebook, "Indentation"));
@@ -4197,6 +4204,8 @@ static void on_preferences(GtkWidget *w, gpointer data)
         prefs.trim_trailing  = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_tr));
         prefs.final_newline  = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_nl));
         prefs.auto_save      = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_as));
+        apply_minimap_visibility(
+            gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_minimap)));
         prefs.tab_width      = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(s_tab));
         prefs.margin_pos     = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(s_mar));
         gint npages = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook));
