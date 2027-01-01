@@ -4161,6 +4161,8 @@ static void on_preferences(GtkWidget *w, gpointer data)
                                          prefs.bracket_match, 6);
     GtkWidget *s_mar = preferences_spin(editor_grid, "Right margin column",
                                          prefs.margin_pos, 1.0, 1000.0, 7);
+    GtkWidget *c_minimap = preferences_check(editor_grid, "Show minimap",
+                                              prefs.minimap, 8);
 
     GtkWidget *indent_grid = preferences_grid(
         preferences_page(notebook, "Indentation"));
@@ -4197,6 +4199,12 @@ static void on_preferences(GtkWidget *w, gpointer data)
         prefs.trim_trailing  = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_tr));
         prefs.final_newline  = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_nl));
         prefs.auto_save      = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_as));
+        prefs.minimap        = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_minimap));
+        for (GList *l = all_docs; l != NULL; l = l->next) {
+            Doc *doc = l->data;
+            if (doc->minimap != NULL)
+                gtk_widget_set_visible(doc->minimap, prefs.minimap);
+        }
         prefs.tab_width      = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(s_tab));
         prefs.margin_pos     = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(s_mar));
         gint npages = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook));
