@@ -4132,8 +4132,8 @@ static void on_preferences(GtkWidget *w, gpointer data)
     GtkWidget *dlg = gtk_dialog_new_with_buttons("Preferences", GTK_WINDOW(app.window),
         GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
         "_Cancel", GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_OK, NULL);
-    gtk_window_set_default_size(GTK_WINDOW(dlg), 500, 430);
-    gtk_window_set_resizable(GTK_WINDOW(dlg), FALSE);
+    gtk_window_set_default_size(GTK_WINDOW(dlg), 520, 480);
+    gtk_window_set_resizable(GTK_WINDOW(dlg), TRUE);
 
     GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dlg));
     GtkWidget *notebook = gtk_notebook_new();
