@@ -259,16 +259,39 @@ WorkspaceExplorer *workspace_explorer_new(WorkspaceOpenFileFunc open_file,
 
     explorer->stack = gtk_stack_new();
     gtk_stack_set_transition_type(GTK_STACK(explorer->stack), GTK_STACK_TRANSITION_TYPE_NONE);
-    GtkWidget *empty = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-    gtk_widget_set_margin_start(empty, 14);
-    gtk_widget_set_margin_end(empty, 14);
-    gtk_widget_set_margin_top(empty, 16);
-    GtkWidget *hint = gtk_label_new("Open a folder to browse your workspace.");
+    GtkWidget *empty = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    gtk_widget_set_margin_start(empty, 18);
+    gtk_widget_set_margin_end(empty, 18);
+    gtk_widget_set_margin_top(empty, 28);
+    gtk_widget_set_margin_bottom(empty, 28);
+    gtk_widget_set_halign(empty, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(empty, GTK_ALIGN_CENTER);
+    devedit_appearance_add_class(empty, "workspace-empty");
+
+    GtkWidget *empty_icon = gtk_image_new_from_icon_name(
+        "folder-open-symbolic", GTK_ICON_SIZE_DIALOG);
+    gtk_widget_set_halign(empty_icon, GTK_ALIGN_CENTER);
+    gtk_widget_set_opacity(empty_icon, 0.72);
+    GtkWidget *empty_title = gtk_label_new("No workspace open");
+    gtk_widget_set_halign(empty_title, GTK_ALIGN_CENTER);
+    devedit_appearance_add_class(empty_title, "workspace-empty-title");
+    GtkWidget *hint = gtk_label_new(
+        "Open a folder to browse files and work across your project.");
     gtk_label_set_line_wrap(GTK_LABEL(hint), TRUE);
-    gtk_widget_set_halign(hint, GTK_ALIGN_START);
+    gtk_label_set_justify(GTK_LABEL(hint), GTK_JUSTIFY_CENTER);
+    gtk_widget_set_halign(hint, GTK_ALIGN_CENTER);
+    devedit_appearance_add_class(hint, "workspace-empty-hint");
     GtkWidget *open_empty = gtk_button_new_with_label("Open Folder");
-    gtk_box_pack_start(GTK_BOX(empty), hint, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(empty), open_empty, FALSE, FALSE, 0);
+    gtk_button_set_image(GTK_BUTTON(open_empty),
+        gtk_image_new_from_icon_name("folder-open-symbolic", GTK_ICON_SIZE_BUTTON));
+    gtk_button_set_always_show_image(GTK_BUTTON(open_empty), TRUE);
+    gtk_widget_set_halign(open_empty, GTK_ALIGN_CENTER);
+    gtk_widget_set_tooltip_text(open_empty, "Choose a folder as your workspace");
+    atk_object_set_name(gtk_widget_get_accessible(open_empty), "Open workspace folder");
+    gtk_box_pack_start(GTK_BOX(empty), empty_icon, FALSE, FALSE, 4);
+    gtk_box_pack_start(GTK_BOX(empty), empty_title, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(empty), hint, FALSE, FALSE, 2);
+    gtk_box_pack_start(GTK_BOX(empty), open_empty, FALSE, FALSE, 6);
     g_signal_connect(open_empty, "clicked", G_CALLBACK(on_open_folder), explorer);
     gtk_stack_add_named(GTK_STACK(explorer->stack), empty, "empty");
 
