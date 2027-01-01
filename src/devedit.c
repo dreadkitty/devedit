@@ -45,6 +45,7 @@
 #include "recovery.h"
 #include "rainbow.h"
 #include "fuzzy.h"
+#include "mru.h"
 #include "config.h"
 
 #define DEVEDIT_MAX_FILE_SIZE ((gsize)50u * 1024u * 1024u)
@@ -1945,6 +1946,8 @@ static void rainbow_schedule(Doc *d);
 static void rainbow_cancel_timer(Doc *d);
 static void rainbow_retheme(void);
 
+static DevMru tab_mru; /* MRU tab order for Ctrl+Tab switching */
+
 static gboolean on_pair_key(GtkWidget *view, GdkEventKey *event, gpointer data)
 {
     (void)data;
@@ -2045,6 +2048,7 @@ static void doc_unref(Doc *d)
     all_docs = g_list_remove(all_docs, d);
     recovery_cancel_timer(d);
     rainbow_cancel_timer(d);
+    dev_mru_forget(&tab_mru, d);
     g_clear_pointer(&d->recovery_file, g_free);
     if (d->minimap != NULL)
         g_object_remove_weak_pointer(G_OBJECT(d->minimap), (gpointer *)&d->minimap);
@@ -2510,6 +2514,7 @@ static gboolean on_view_button_press(GtkWidget *widget, GdkEventButton *ev,
 {
     Doc *d = data;
     if (ev->button != 1) return FALSE;
+    dev_mru_stop(&tab_mru);
     gboolean multi_cursor_click =
         (ev->state & GDK_CONTROL_MASK) &&
         !(ev->state & (GDK_SHIFT_MASK | GDK_MOD1_MASK | GDK_SUPER_MASK | GDK_META_MASK));
@@ -3271,11 +3276,23 @@ static void refresh_ui(void)
     search_update_count();
 }
 
+static void activate_doc(Doc *d)
+{
+    if (d == NULL || d->detached || d->page == NULL) return;
+    gint num = gtk_notebook_page_num(GTK_NOTEBOOK(app.notebook), d->page);
+    if (num >= 0) gtk_notebook_set_current_page(GTK_NOTEBOOK(app.notebook), num);
+}
+
 static void on_switch_page(GtkNotebook *nb, GtkWidget *page, guint num, gpointer data)
 {
     (void)nb; (void)page; (void)num; (void)data;
     close_split();
     Doc *d = current_doc();
+    if (d != NULL) {
+        guint64 now = g_get_monotonic_time() / 1000;
+        if (!dev_mru_cycling(&tab_mru, now))
+            dev_mru_touch(&tab_mru, d);
+    }
     if (d != NULL && app.explorer != NULL)
         workspace_explorer_reveal(app.explorer, d->path);
     if (app.search_bar != NULL && gtk_widget_get_visible(app.search_bar))
@@ -4008,6 +4025,7 @@ static void detach_doc(Doc *d)
     d->detached = TRUE;
     recovery_cancel_timer(d);
     rainbow_cancel_timer(d);
+    dev_mru_forget(&tab_mru, d);
     recovery_clear_snapshot(d);
     if (d->cancel != NULL) g_cancellable_cancel(d->cancel);
     g_signal_handlers_disconnect_by_data(d->buffer, d);
@@ -4189,6 +4207,7 @@ static gboolean on_tab_button_press(GtkWidget *w, GdkEventButton *ev, gpointer d
 {
     (void)w;
     Doc *d = data;
+    dev_mru_stop(&tab_mru);
     if (ev->button == 2) {
         close_request(d);
         return TRUE;
@@ -4863,12 +4882,22 @@ static gboolean on_key_press(GtkWidget *w, GdkEventKey *ev, gpointer data)
     (void)w; (void)data;
     GdkModifierType mods = ev->state & gtk_accelerator_get_default_mod_mask();
     if (mods == GDK_CONTROL_MASK && ev->keyval == GDK_KEY_Tab) {
-        gtk_notebook_next_page(GTK_NOTEBOOK(app.notebook));
+        guint64 now = g_get_monotonic_time() / 1000;
+        Doc *cur = current_doc();
+        if (cur != NULL && !dev_mru_cycling(&tab_mru, now))
+            dev_mru_touch(&tab_mru, cur);
+        Doc *target = dev_mru_cycle(&tab_mru, +1, now);
+        if (target != NULL && target != cur) activate_doc(target);
         return TRUE;
     }
     if (mods == (GDK_CONTROL_MASK | GDK_SHIFT_MASK) &&
         (ev->keyval == GDK_KEY_Tab || ev->keyval == GDK_KEY_ISO_Left_Tab)) {
-        gtk_notebook_prev_page(GTK_NOTEBOOK(app.notebook));
+        guint64 now = g_get_monotonic_time() / 1000;
+        Doc *cur = current_doc();
+        if (cur != NULL && !dev_mru_cycling(&tab_mru, now))
+            dev_mru_touch(&tab_mru, cur);
+        Doc *target = dev_mru_cycle(&tab_mru, -1, now);
+        if (target != NULL && target != cur) activate_doc(target);
         return TRUE;
     }
     if (mods == GDK_CONTROL_MASK && ev->keyval == GDK_KEY_Page_Up) {
@@ -4896,6 +4925,13 @@ static gboolean on_key_press(GtkWidget *w, GdkEventKey *ev, gpointer data)
         }
         if (ev->keyval == GDK_KEY_Right) {
             if (d) cmd_move_word(d, +1);
+            return TRUE;
+        }
+    }
+    if (ev->keyval == GDK_KEY_Escape) {
+        guint64 now = g_get_monotonic_time() / 1000;
+        if (dev_mru_cycling(&tab_mru, now)) {
+            dev_mru_stop(&tab_mru);
             return TRUE;
         }
     }
