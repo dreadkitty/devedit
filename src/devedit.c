@@ -1826,6 +1826,7 @@ typedef struct {
     GtkWidget *editor_paned, *split_scroll;
     Doc *split_doc;
     GtkWidget *split_view;
+    GtkWidget *split_minimap;
     WorkspaceExplorer *explorer;
     GtkWidget *pos_label, *enc_label, *nl_label, *ins_label, *lang_label, *indent_label;
     GtkWidget *warn_bar, *warn_label;
@@ -2426,6 +2427,9 @@ static void apply_theme(void)
         Doc *d = g_object_get_data(G_OBJECT(page), "devedit-doc");
         if (d != NULL && !d->detached) apply_doc_theme(d);
     }
+    if (app.split_minimap != NULL)
+        devedit_minimap_set_palette(app.split_minimap, t->bg, t->muted,
+                                    t->accent, t->overlay);
     update_window_icon();
 }
 
@@ -4023,6 +4027,8 @@ static void apply_minimap_visibility(gboolean visible)
         if (d->minimap != NULL)
             gtk_widget_set_visible(d->minimap, visible);
     }
+    if (app.split_minimap != NULL)
+        gtk_widget_set_visible(app.split_minimap, visible);
 }
 
 static void on_toggle_minimap(GtkCheckMenuItem *item, gpointer data)
@@ -6344,6 +6350,7 @@ static void close_split(void)
     app.split_scroll = NULL;
     app.split_doc = NULL;
     app.split_view = NULL;
+    app.split_minimap = NULL;
     gtk_container_remove(GTK_CONTAINER(app.editor_paned), split);
 }
 
@@ -6396,7 +6403,17 @@ static void on_split(GtkWidget *widget, gpointer data)
     gtk_text_view_set_editable(GTK_TEXT_VIEW(view), !d->read_only);
     g_signal_connect(view, "key-press-event", G_CALLBACK(on_pair_key), NULL);
     gtk_container_add(GTK_CONTAINER(scroll), view);
-    gtk_box_pack_start(GTK_BOX(box), scroll, TRUE, TRUE, 0);
+    GtkWidget *editor_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_box_pack_start(GTK_BOX(editor_row), scroll, TRUE, TRUE, 0);
+    app.split_minimap = devedit_minimap_new(GTK_TEXT_VIEW(view));
+    const ThemeDef *split_theme = cur_theme();
+    devedit_minimap_set_palette(app.split_minimap, split_theme->bg,
+                                split_theme->muted, split_theme->accent,
+                                split_theme->overlay);
+    gtk_widget_set_no_show_all(app.split_minimap, TRUE);
+    gtk_widget_set_visible(app.split_minimap, prefs.minimap);
+    gtk_box_pack_end(GTK_BOX(editor_row), app.split_minimap, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(box), editor_row, TRUE, TRUE, 0);
     app.split_view = view;
     GtkWidget *main_scroll = gtk_widget_get_ancestor(d->view, GTK_TYPE_SCROLLED_WINDOW);
     if (main_scroll != NULL) {
@@ -7076,6 +7093,13 @@ static gint run_smoke_test(void)
 
     SMOKE_CHECK(count_widgets_of_type(app.window, GTK_TYPE_DRAWING_AREA) >= 1,
                 "minimap strip present");
+
+    on_split(NULL, NULL);
+    SMOKE_CHECK(app.split_view != NULL && app.split_minimap != NULL,
+                "split view has its own minimap");
+    close_split();
+    SMOKE_CHECK(app.split_view == NULL && app.split_minimap == NULL,
+                "split view closes cleanly");
 
     SMOKE_CHECK(gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook)) >= 1,
                 "at least one document tab");
