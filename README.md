@@ -15,6 +15,9 @@ networking, no shell execution, no telemetry.
 - Editor guides and readability controls: indentation guides, word wrap, line numbers,
   current-line highlighting, right margin, whitespace markers, and bracket matching
 - Tabs, split view with synchronized scrolling, and a workspace folder explorer
+- MRU tab switching: `Ctrl+Tab` / `Ctrl+Shift+Tab` walk the
+  most-recently-used tab order (rapid presses go deeper; `Escape` or a
+  click ends the walk)
 - Minimap overview strip beside each editor with a viewport indicator; visibility is controlled from **View → Show Minimap**, **Preferences → Editor → Show minimap**, or `Ctrl+Shift+M`, and remembered between launches
   click it to jump to that part of the document
 - Sticky scroll: the enclosing function or block header stays pinned at

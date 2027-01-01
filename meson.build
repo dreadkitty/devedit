@@ -33,6 +33,7 @@ devedit = executable('devedit',
     'src/recovery.c',
     'src/rainbow.c',
     'src/fuzzy.c',
+    'src/mru.c',
   ),
   dependencies: deps,
   include_directories: include_directories('.'),
@@ -199,3 +200,12 @@ fuzzy_test = executable('fuzzy-test',
 )
 
 test('fuzzy', fuzzy_test)
+
+mru_test = executable('mru-test',
+  sources: files('tests/mru_test.c', 'src/mru.c'),
+  dependencies: deps,
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('mru', mru_test)
