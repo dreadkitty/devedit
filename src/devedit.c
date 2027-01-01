@@ -6955,6 +6955,22 @@ static gint run_smoke_test(void)
     if (smoke_doc != NULL && smoke_doc->minimap != NULL)
         SMOKE_CHECK(gtk_widget_get_visible(smoke_doc->minimap) == prefs.minimap,
                     "editor minimap visibility matches the saved preference");
+    if (app.minimap_item != NULL) {
+        gboolean original_minimap = prefs.minimap;
+        gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(app.minimap_item),
+                                       !original_minimap);
+        gboolean all_docs_toggled = prefs.minimap == !original_minimap;
+        for (GList *l = all_docs; l != NULL; l = l->next) {
+            Doc *d = l->data;
+            if (d->minimap != NULL &&
+                gtk_widget_get_visible(d->minimap) != !original_minimap)
+                all_docs_toggled = FALSE;
+        }
+        gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(app.minimap_item),
+                                       original_minimap);
+        SMOKE_CHECK(all_docs_toggled,
+                    "View menu toggles minimaps across all open documents");
+    }
     const struct { const gchar *tooltip; const gchar *name; } search_controls[] = {
         { "Case sensitive", "Case sensitive" },
         { "Whole word", "Whole word" },
