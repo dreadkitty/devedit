@@ -44,6 +44,7 @@
 #include "sticky.h"
 #include "recovery.h"
 #include "rainbow.h"
+#include "fuzzy.h"
 #include "config.h"
 
 #define DEVEDIT_MAX_FILE_SIZE ((gsize)50u * 1024u * 1024u)
@@ -1928,7 +1929,6 @@ static void on_recent_activate(GtkMenuItem *item, gpointer data);
 static void on_recent_clear(GtkMenuItem *item, gpointer data);
 static void zoom_by(gint delta);
 static gboolean on_view_scroll(GtkWidget *view, GdkEventScroll *ev, gpointer data);
-static gboolean fuzzy_match(const char *haystack, const char *needle);
 static gboolean on_ins_clicked(GtkWidget *w, GdkEventButton *ev, gpointer data);
 static void build_ui(void);
 static void build_search_bar(GtkWidget *vbox);
@@ -5671,6 +5671,14 @@ static gboolean qopen_key_cb(GtkWidget *w, GdkEventKey *ev, gpointer data)
     }
 }
 
+typedef struct { gint score; const gchar *path; } QOpenMatch;
+
+static gint qopen_match_cmp(gconstpointer a, gconstpointer b)
+{
+    const QOpenMatch *ma = a, *mb = b;
+    return (ma->score < mb->score) - (ma->score > mb->score); /* descending */
+}
+
 static void qopen_filter_cb(GtkEditable *e, gpointer data)
 {
     (void)data;
@@ -5680,14 +5688,29 @@ static void qopen_filter_cb(GtkEditable *e, gpointer data)
         gtk_widget_destroy(GTK_WIDGET(l->data));
     g_list_free(children);
 
-    guint shown = 0;
-    for (guint i = 0; qopen_files != NULL && i < qopen_files->len && shown < 150; i++) {
+    GArray *matches = g_array_new(FALSE, FALSE, sizeof(QOpenMatch));
+    for (guint i = 0; qopen_files != NULL && i < qopen_files->len; i++) {
         const gchar *path = g_ptr_array_index(qopen_files, i);
         g_autofree gchar *raw_base = g_path_get_basename(path);
         g_autofree gchar *base = g_filename_display_name(raw_base);
         g_autofree gchar *raw_dir = g_path_get_dirname(path);
         g_autofree gchar *dir = g_filename_display_name(raw_dir);
-        if (!fuzzy_match(base, query) && !fuzzy_match(dir, query)) continue;
+        gint score = dev_fuzzy_score(base, query);
+        gint dir_score = dev_fuzzy_score(dir, query);
+        if (dir_score > score) score = dir_score;
+        if (score < 0) continue;
+        QOpenMatch m = { score, path };
+        g_array_append_val(matches, m);
+    }
+    g_array_sort(matches, qopen_match_cmp);
+
+    guint shown = 0;
+    for (guint i = 0; i < matches->len && shown < 150; i++) {
+        const gchar *path = g_array_index(matches, QOpenMatch, i).path;
+        g_autofree gchar *raw_base = g_path_get_basename(path);
+        g_autofree gchar *base = g_filename_display_name(raw_base);
+        g_autofree gchar *raw_dir = g_path_get_dirname(path);
+        g_autofree gchar *dir = g_filename_display_name(raw_dir);
         GtkWidget *row = gtk_list_box_row_new();
         GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
         gtk_widget_set_margin_start(box, 10);
@@ -5709,6 +5732,7 @@ static void qopen_filter_cb(GtkEditable *e, gpointer data)
         gtk_widget_show_all(row);
         if (shown++ == 0) gtk_list_box_select_row(GTK_LIST_BOX(qopen_list), GTK_LIST_BOX_ROW(row));
     }
+    g_array_unref(matches);
 }
 
 static void cmd_qopen(void)
@@ -6254,17 +6278,6 @@ static const PaletteCmd palette_cmds[] = {
     { "About DevEdit",       "Help",   "",             p_about },
 };
 
-static gboolean fuzzy_match(const char *haystack, const char *needle)
-{
-    if (needle == NULL || needle[0] == 0) return TRUE;
-    gsize j = 0;
-    for (gsize i = 0; haystack[i] != 0 && needle[j] != 0; i++) {
-        if (g_ascii_tolower(haystack[i]) == g_ascii_tolower(needle[j]))
-            j++;
-    }
-    return needle[j] == 0;
-}
-
 /* Palette as a modal dialog driven by gtk_dialog_run. This cannot wedge
  * the way a popover can. */
 static GtkWidget *palette_dialog = NULL;
@@ -6347,26 +6360,73 @@ static gboolean palette_key_cb(GtkWidget *w, GdkEventKey *ev, gpointer data)
     }
 }
 
+typedef struct { gint score; gsize idx; const PaletteCmd *cmd; } PaletteMatch;
+
+static gint palette_match_cmp(gconstpointer a, gconstpointer b)
+{
+    const PaletteMatch *ma = a, *mb = b;
+    if (ma->score != mb->score)
+        return (ma->score < mb->score) - (ma->score > mb->score); /* descending */
+    return (ma->idx > mb->idx) - (ma->idx < mb->idx); /* stable: original order */
+}
+
+static GtkWidget *palette_build_row(const PaletteCmd *cmd)
+{
+    GtkWidget *row = gtk_list_box_row_new();
+    GtkWidget *hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_widget_set_margin_start(hbox, 8);
+    gtk_widget_set_margin_end(hbox, 8);
+    gtk_widget_set_margin_top(hbox, 4);
+    gtk_widget_set_margin_bottom(hbox, 4);
+    GtkWidget *cat = gtk_label_new(cmd->category);
+    gtk_style_context_add_class(gtk_widget_get_style_context(cat), "accel");
+    gtk_label_set_xalign(GTK_LABEL(cat), 0.0);
+    gtk_widget_set_size_request(cat, 56, -1);
+    GtkWidget *lbl = gtk_label_new(cmd->label);
+    gtk_label_set_xalign(GTK_LABEL(lbl), 0.0);
+    gtk_box_pack_start(GTK_BOX(hbox), cat, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(hbox), lbl, TRUE, TRUE, 0);
+    if (cmd->accel[0] != 0) {
+        GtkWidget *acc = gtk_label_new(cmd->accel);
+        gtk_style_context_add_class(gtk_widget_get_style_context(acc), "accel");
+        gtk_box_pack_end(GTK_BOX(hbox), acc, FALSE, FALSE, 0);
+    }
+    gtk_container_add(GTK_CONTAINER(row), hbox);
+    g_object_set_data(G_OBJECT(row), "palette-cmd", (gpointer)cmd);
+    return row;
+}
+
 static void palette_filter_cb(GtkEditable *e, gpointer data)
 {
     (void)data;
     const char *q = gtk_entry_get_text(GTK_ENTRY(e));
     GList *children = gtk_container_get_children(GTK_CONTAINER(palette_list));
-    gboolean selected_any = FALSE;
-    for (GList *l = children; l != NULL; l = l->next) {
-        GtkWidget *row = GTK_WIDGET(l->data);
-        const PaletteCmd *cmd = g_object_get_data(G_OBJECT(row), "palette-cmd");
-        gboolean match = cmd != NULL &&
-            (fuzzy_match(cmd->label, q) || fuzzy_match(cmd->category, q));
-        gtk_widget_set_visible(row, match);
-        if (match && !selected_any) {
-            gtk_list_box_select_row(GTK_LIST_BOX(palette_list), GTK_LIST_BOX_ROW(row));
-            selected_any = TRUE;
-        }
-    }
+    for (GList *l = children; l != NULL; l = l->next)
+        gtk_widget_destroy(GTK_WIDGET(l->data));
     g_list_free(children);
-    /* Drop a stale selection when nothing matches, so Enter does nothing. */
-    if (!selected_any) gtk_list_box_unselect_all(GTK_LIST_BOX(palette_list));
+
+    GArray *matches = g_array_new(FALSE, FALSE, sizeof(PaletteMatch));
+    for (gsize i = 0; i < G_N_ELEMENTS(palette_cmds); i++) {
+        const PaletteCmd *cmd = &palette_cmds[i];
+        gint score = dev_fuzzy_score(cmd->label, q);
+        gint cat = dev_fuzzy_score(cmd->category, q);
+        if (cat > score) score = cat;
+        if (score < 0) continue;
+        PaletteMatch m = { score, i, cmd };
+        g_array_append_val(matches, m);
+    }
+    g_array_sort(matches, palette_match_cmp);
+
+    for (guint i = 0; i < matches->len; i++) {
+        GtkWidget *row =
+            palette_build_row(g_array_index(matches, PaletteMatch, i).cmd);
+        gtk_container_add(GTK_CONTAINER(palette_list), row);
+        gtk_widget_show_all(row);
+        if (i == 0)
+            gtk_list_box_select_row(GTK_LIST_BOX(palette_list),
+                                    GTK_LIST_BOX_ROW(row));
+    }
+    g_array_unref(matches);
 }
 
 static void cmd_palette_open(void)
@@ -6407,31 +6467,6 @@ static void cmd_palette_open(void)
                          G_CALLBACK(palette_row_activated), palette_dialog);
         gtk_container_add(GTK_CONTAINER(scroller), palette_list);
         gtk_box_pack_start(GTK_BOX(content), scroller, TRUE, TRUE, 0);
-
-        for (gsize i = 0; i < G_N_ELEMENTS(palette_cmds); i++) {
-            GtkWidget *row = gtk_list_box_row_new();
-            GtkWidget *hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-            gtk_widget_set_margin_start(hbox, 8);
-            gtk_widget_set_margin_end(hbox, 8);
-            gtk_widget_set_margin_top(hbox, 4);
-            gtk_widget_set_margin_bottom(hbox, 4);
-            GtkWidget *cat = gtk_label_new(palette_cmds[i].category);
-            gtk_style_context_add_class(gtk_widget_get_style_context(cat), "accel");
-            gtk_label_set_xalign(GTK_LABEL(cat), 0.0);
-            gtk_widget_set_size_request(cat, 56, -1);
-            GtkWidget *lbl = gtk_label_new(palette_cmds[i].label);
-            gtk_label_set_xalign(GTK_LABEL(lbl), 0.0);
-            gtk_box_pack_start(GTK_BOX(hbox), cat, FALSE, FALSE, 0);
-            gtk_box_pack_start(GTK_BOX(hbox), lbl, TRUE, TRUE, 0);
-            if (palette_cmds[i].accel[0] != 0) {
-                GtkWidget *acc = gtk_label_new(palette_cmds[i].accel);
-                gtk_style_context_add_class(gtk_widget_get_style_context(acc), "accel");
-                gtk_box_pack_end(GTK_BOX(hbox), acc, FALSE, FALSE, 0);
-            }
-            gtk_container_add(GTK_CONTAINER(row), hbox);
-            g_object_set_data(G_OBJECT(row), "palette-cmd", (gpointer)&palette_cmds[i]);
-            gtk_container_add(GTK_CONTAINER(palette_list), row);
-        }
 
         g_signal_connect(palette_entry, "changed", G_CALLBACK(palette_filter_cb), NULL);
         g_signal_connect(palette_entry, "key-press-event", G_CALLBACK(palette_key_cb),

@@ -33,7 +33,9 @@ networking, no shell execution, no telemetry.
 - Workspace-wide Replace All: atomically rewrites matching files while
   skipping open documents and files changed externally
 - Find & replace with whole-word and regular-expression modes
-- Quick Open (`Ctrl+P`) and a command palette (`Ctrl+Shift+P`)
+- Quick Open (`Ctrl+P`) and a command palette (`Ctrl+Shift+P`), both with
+  ranked fuzzy matching: exact substring and word-boundary matches float
+  to the top of the results
 - Word completion (`Ctrl+Space`) with candidates from all open documents
 - Word-wise editing: `Ctrl+Left/Right` to move by word, `Ctrl+Delete` and
   `Ctrl+Backspace` to delete words
