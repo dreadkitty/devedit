@@ -96,14 +96,14 @@ static void test_comments_skipped(void)
 
 static void test_language_comments(void)
 {
-    const gchar *python = "# (ignored)\\n(x)";
+    const gchar *python = "# (ignored)\n(x)";
     GArray *a = rainbow_scan_with_comments(python, -1, "#", NULL, NULL);
     CHECK(a->len == 2, "hash line comments are skipped");
     check_bracket(a, 0, 12, 0, '(', "bracket after hash comment");
     check_bracket(a, 1, 14, 0, ')', "close after hash comment");
     g_array_unref(a);
 
-    const gchar *sql = "-- (ignored)\\n[x]";
+    const gchar *sql = "-- (ignored)\n[x]";
     a = rainbow_scan_with_comments(sql, -1, "--", "/*", "*/");
     CHECK(a->len == 2, "SQL-style line comments are skipped");
     check_bracket(a, 0, 13, 0, '[', "bracket after SQL comment");
@@ -128,7 +128,7 @@ static void test_language_comments(void)
     g_array_unref(a);
 
     /* C preprocessor directives begin with '#', but are not comments. */
-    a = rainbow_scan_with_comments("#define VALUE(x) (x)\\n", -1,
+    a = rainbow_scan_with_comments("#define VALUE(x) (x)\n", -1,
                                    "//", "/*", "*/");
     CHECK(a->len == 4, "C preprocessor syntax is not mistaken for a comment");
     g_array_unref(a);
