@@ -1,6 +1,7 @@
 project('devedit', 'c',
   version: '0.8.0',
   license: 'Apache-2.0',
+  meson_version: '>= 1.4.0',
   default_options: ['c_std=c11', 'warning_level=2'])
 
 deps = [
