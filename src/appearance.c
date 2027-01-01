@@ -84,8 +84,7 @@ void devedit_appearance_append_css(GString *css,
     g_string_append_printf(css,
         ".devedit-explorer .workspace-empty-title { color: %s; font-size: 11pt;"
         " font-weight: 600; }\n"
-        ".devedit-explorer .workspace-empty-hint { color: %s; font-size: 9pt;"
-        " max-width: 260px; }\n",
+        ".devedit-explorer .workspace-empty-hint { color: %s; font-size: 9pt; }\n",
         p->text, p->muted);
 
     g_string_append_printf(css,

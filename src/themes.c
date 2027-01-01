@@ -82,7 +82,7 @@ gchar *dev_theme_css(const DevThemeDef *t, gint font_size)
         t->muted, t->border, t->text);
     g_string_append_printf(s,
         "notebook > stack { background-color: %s; }\n"
-        "viewport { background-color: %s; }\n"
+        "scrolledwindow, viewport { background-color: %s; }\n"
         "list { background-color: %s; color: %s; }\n"
         "frame, .frame { border: 1px solid %s; }\n"
         "selection { background-color: %s; color: %s; }\n",

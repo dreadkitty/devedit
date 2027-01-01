@@ -98,7 +98,7 @@ doas meson install -C build
 meson test -C build --print-errorlogs
 ```
 
-Expected result: **Ok: 24, Fail: 0**.
+Expected result: **Ok: 25, Fail: 0**.
 
 The Meson test suite runs the built-in `--selftest` I/O checks plus
 focused regression tests for save races, editing commands, bookmarks,
@@ -107,8 +107,8 @@ workspace handling, appearance, minimap rendering, rectangular selection,
 multi-cursor editing, sticky scroll, crash recovery, rainbow brackets,
 fuzzy matching, MRU tab cycling, theme definitions, preference loading and
 saving, recent-files history, closed-tab history, session restore state,
-and a GUI smoke test that builds the real window and verifies every
-theme's editor color scheme.
+GTK stylesheet validity for every theme, and a GUI smoke test that builds
+the real window and verifies every theme's editor color scheme.
 
 For a headless machine, run the suite under a virtual X server:
 
