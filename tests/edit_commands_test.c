@@ -385,6 +385,34 @@ static void test_word_commands(void)
     g_object_unref(b);
 }
 
+static void test_combining_marks_in_words(void)
+{
+    const gchar *decomposed = "cafe\314\201 next";
+    GtkTextBuffer *b = make_buffer(decomposed);
+    place_cursor_offset(b, 0);
+    dev_edit_move_word(b, +1);
+    CHECK(cursor_off(b) == 5,
+          "forward word movement includes a combining accent");
+    dev_edit_move_word(b, -1);
+    CHECK(cursor_off(b) == 0,
+          "backward word movement includes a combining accent");
+    g_object_unref(b);
+
+    b = make_buffer(decomposed);
+    place_cursor_offset(b, 2);
+    CHECK(dev_edit_delete_word_forward(b),
+          "forward word delete handles decomposed accents");
+    expect_text(b, "ca next", "forward delete keeps combining marks with their word");
+    g_object_unref(b);
+
+    b = make_buffer(decomposed);
+    place_cursor_offset(b, 5);
+    CHECK(dev_edit_delete_word_backward(b),
+          "backward word delete handles decomposed accents");
+    expect_text(b, " next", "backward delete keeps combining marks with their word");
+    g_object_unref(b);
+}
+
 int main(int argc, char **argv)
 {
     if (!gtk_init_check(&argc, &argv)) return 77;
@@ -398,6 +426,7 @@ int main(int argc, char **argv)
     test_kill_line_backward();
     test_match_bracket();
     test_word_commands();
+    test_combining_marks_in_words();
     if (failures == 0) g_print("edit-commands: all tests passed\n");
     return failures == 0 ? 0 : 1;
 }

@@ -535,7 +535,11 @@ gboolean dev_edit_find_matching_bracket(GtkTextBuffer *buffer, GtkTextIter *matc
 
 static gboolean word_char(gunichar c)
 {
-    return c == '_' || g_unichar_isalnum(c);
+    GUnicodeType type = g_unichar_type(c);
+    return c == '_' || g_unichar_isalnum(c) ||
+           type == G_UNICODE_NON_SPACING_MARK ||
+           type == G_UNICODE_SPACING_MARK ||
+           type == G_UNICODE_ENCLOSING_MARK;
 }
 
 static gunichar char_before(const GtkTextIter *iter)

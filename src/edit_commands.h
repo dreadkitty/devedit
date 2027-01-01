@@ -67,7 +67,7 @@ gboolean dev_edit_delete_word_backward(GtkTextBuffer *buffer);
 /* Move the cursor (insert mark) by one word. Forward moves to the end of the
  * current word, or past following non-word characters to the end of the next
  * word. Backward is the mirror image, stopping at word starts. Words are runs
- * of alphanumeric or underscore characters. */
+ * of alphanumeric, underscore, or Unicode combining mark characters. */
 void dev_edit_move_word(GtkTextBuffer *buffer, gint direction);
 
 #endif
