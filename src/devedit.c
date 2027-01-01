@@ -2498,8 +2498,12 @@ static gboolean on_view_button_press(GtkWidget *widget, GdkEventButton *ev,
     Doc *d = data;
     if (ev->button != 1) return FALSE;
     if ((ev->state & GDK_MOD1_MASK) && (ev->state & GDK_CONTROL_MASK)) {
+        if (d->block_active || d->block_dragging) {
+            d->block_active = FALSE;
+            d->block_dragging = FALSE;
+        }
         GtkTextIter iter;
-        guint col = view_iter_column(GTK_TEXT_VIEW(widget), ev->x, ev->y, &iter);
+        guint col = view_iter_column(GTK_TEXT_VIEW(widget), ev->window, ev->x, ev->y, &iter);
         multicur_toggle_at(d->multicur, gtk_text_iter_get_line(&iter), col);
         gtk_widget_queue_draw(widget);
         return TRUE;
@@ -2517,8 +2521,10 @@ static gboolean on_view_button_press(GtkWidget *widget, GdkEventButton *ev,
         if (changed) gtk_widget_queue_draw(widget);
         return FALSE;
     }
+    if (multicur_count(d->multicur) > 0)
+        multicur_clear(d->multicur);
     GtkTextIter iter;
-    guint col = view_iter_column(GTK_TEXT_VIEW(widget), ev->x, ev->y, &iter);
+    guint col = view_iter_column(GTK_TEXT_VIEW(widget), ev->window, ev->x, ev->y, &iter);
     d->block_anchor.line = gtk_text_iter_get_line(&iter);
     d->block_anchor.col = col;
     d->block_current = d->block_anchor;
@@ -2534,7 +2540,7 @@ static gboolean on_view_motion(GtkWidget *widget, GdkEventMotion *ev,
     Doc *d = data;
     if (!d->block_dragging) return FALSE;
     GtkTextIter iter;
-    guint col = view_iter_column(GTK_TEXT_VIEW(widget), ev->x, ev->y, &iter);
+    guint col = view_iter_column(GTK_TEXT_VIEW(widget), ev->window, ev->x, ev->y, &iter);
     d->block_current.line = gtk_text_iter_get_line(&iter);
     d->block_current.col = col;
     gtk_widget_queue_draw(widget);
@@ -2548,7 +2554,7 @@ static gboolean on_view_button_release(GtkWidget *widget, GdkEventButton *ev,
     if (ev->button != 1 || !d->block_dragging) return FALSE;
     d->block_dragging = FALSE;
     GtkTextIter iter;
-    guint col = view_iter_column(GTK_TEXT_VIEW(widget), ev->x, ev->y, &iter);
+    guint col = view_iter_column(GTK_TEXT_VIEW(widget), ev->window, ev->x, ev->y, &iter);
     d->block_current.line = gtk_text_iter_get_line(&iter);
     d->block_current.col = col;
     gtk_widget_queue_draw(widget);
@@ -2674,13 +2680,14 @@ static gboolean on_view_key_press_multicur(GtkWidget *view, GdkEventKey *ev,
 {
     Doc *d = data;
     if (multicur_count(d->multicur) == 0) return FALSE;
-    if (ev->keyval == GDK_KEY_Escape) {
+    guint lower_keyval = gdk_keyval_to_lower(ev->keyval);
+    if (lower_keyval == GDK_KEY_Escape) {
         multicur_clear(d->multicur);
         gtk_widget_queue_draw(view);
         return TRUE;
     }
     gboolean editable = gtk_text_view_get_editable(GTK_TEXT_VIEW(view));
-    if ((ev->state & GDK_CONTROL_MASK) && ev->keyval == GDK_KEY_v && editable) {
+    if ((ev->state & GDK_CONTROL_MASK) && lower_keyval == GDK_KEY_v && editable) {
         GtkClipboard *clipboard =
             gtk_widget_get_clipboard(view, GDK_SELECTION_CLIPBOARD);
         g_autofree gchar *text = gtk_clipboard_wait_for_text(clipboard);
