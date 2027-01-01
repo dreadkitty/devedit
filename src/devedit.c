@@ -50,6 +50,7 @@
 #include "shortcuts.h"
 #include "palette.h"
 #include "themes.h"
+#include "prefs.h"
 #include "config.h"
 
 #define DEVEDIT_MAX_FILE_SIZE ((gsize)50u * 1024u * 1024u)
@@ -1575,33 +1576,9 @@ static int run_selftests(void)
 
 /* --------------------------- preferences --------------------------- */
 
-typedef struct {
-    gboolean dark;
-    gint theme;
-    gboolean line_numbers;
-    gboolean highlight_line;
-    gboolean right_margin;
-    guint margin_pos;
-    gboolean insert_spaces;
-    guint tab_width;
-    gboolean whitespace;
-    gboolean indent_guides;
-    gboolean wrap;
-    gboolean bracket_match;
-    gboolean auto_indent;
-    gint font_delta;
-    gint win_w, win_h;
-    gboolean backup_on_save;
-    gboolean trim_trailing;
-    gboolean final_newline;
-    gboolean auto_save;
-    gboolean minimap;
-} Prefs;
+typedef DevPrefs Prefs;
 
-static Prefs prefs = {
-    TRUE, 0, TRUE, TRUE, TRUE, 80u, TRUE, 4u, FALSE, TRUE, TRUE, TRUE, TRUE, 0,
-    1100, 750, FALSE, FALSE, FALSE, FALSE, TRUE
-};
+static Prefs prefs;
 static gchar *workspace_root;
 
 static gchar *recent_paths[MAX_RECENT];
@@ -1616,29 +1593,6 @@ static gchar *prefs_path(void)
     return g_build_filename(g_get_user_config_dir(), "devedit", "devedit.conf", NULL);
 }
 
-static gboolean kf_bool(GKeyFile *kf, const char *key, gboolean def)
-{
-    g_autoptr(GError) e = NULL;
-    gboolean v = g_key_file_get_boolean(kf, "view", key, &e);
-    return e == NULL ? v : def;
-}
-
-static guint kf_uint(GKeyFile *kf, const char *key, guint def, guint lo, guint hi)
-{
-    g_autoptr(GError) e = NULL;
-    guint64 v = g_key_file_get_uint64(kf, "view", key, &e);
-    if (e != NULL || v < (guint64)lo || v > (guint64)hi) return def;
-    return (guint)v;
-}
-
-static gint kf_int(GKeyFile *kf, const char *key, gint def, gint lo, gint hi)
-{
-    g_autoptr(GError) e = NULL;
-    gint v = g_key_file_get_integer(kf, "view", key, &e);
-    if (e != NULL || v < lo || v > hi) return def;
-    return v;
-}
-
 static void prefs_load(void)
 {
     g_autofree gchar *path = prefs_path();
@@ -1646,27 +1600,7 @@ static void prefs_load(void)
     g_autoptr(GError) e = NULL;
     if (g_key_file_load_from_file(kf, path, G_KEY_FILE_NONE, &e)) {
         workspace_root = g_key_file_get_string(kf, "workspace", "root", NULL);
-        prefs.dark            = kf_bool(kf, "dark", TRUE);
-        prefs.theme           = kf_int(kf, "theme", 0, 0, N_THEMES - 1);
-        prefs.line_numbers    = kf_bool(kf, "line-numbers", TRUE);
-        prefs.highlight_line  = kf_bool(kf, "highlight-line", TRUE);
-        prefs.right_margin    = kf_bool(kf, "right-margin", TRUE);
-        prefs.margin_pos      = kf_uint(kf, "margin-pos", 80u, 1u, 1000u);
-        prefs.insert_spaces   = kf_bool(kf, "insert-spaces", TRUE);
-        prefs.tab_width       = kf_uint(kf, "tab-width", 4u, 1u, 16u);
-        prefs.whitespace      = kf_bool(kf, "whitespace", FALSE);
-        prefs.indent_guides   = kf_bool(kf, "indent-guides", TRUE);
-        prefs.wrap            = kf_bool(kf, "wrap", TRUE);
-        prefs.bracket_match   = kf_bool(kf, "bracket-match", TRUE);
-        prefs.auto_indent     = kf_bool(kf, "auto-indent", TRUE);
-        prefs.font_delta      = kf_int(kf, "font-delta", 0, -5, 24);
-        prefs.win_w           = kf_int(kf, "win-w", 1100, 400, 10000);
-        prefs.win_h           = kf_int(kf, "win-h", 750, 300, 10000);
-        prefs.backup_on_save  = kf_bool(kf, "backup-on-save", FALSE);
-        prefs.trim_trailing   = kf_bool(kf, "trim-trailing", FALSE);
-        prefs.final_newline   = kf_bool(kf, "final-newline", FALSE);
-        prefs.auto_save       = kf_bool(kf, "auto-save", FALSE);
-        prefs.minimap         = kf_bool(kf, "minimap", TRUE);
+        dev_prefs_load_view(&prefs, kf);
         gsize rn = 0;
         g_auto(GStrv) rlist = g_key_file_get_string_list(kf, "recent", "files", &rn, NULL);
         if (rlist != NULL) {
@@ -1704,27 +1638,7 @@ static void prefs_save(void)
     GKeyFile *kf = g_key_file_new();
     if (workspace_root != NULL)
         g_key_file_set_string(kf, "workspace", "root", workspace_root);
-    g_key_file_set_boolean(kf, "view", "dark", prefs.dark);
-    g_key_file_set_integer(kf, "view", "theme", prefs.theme);
-    g_key_file_set_boolean(kf, "view", "line-numbers", prefs.line_numbers);
-    g_key_file_set_boolean(kf, "view", "highlight-line", prefs.highlight_line);
-    g_key_file_set_boolean(kf, "view", "right-margin", prefs.right_margin);
-    g_key_file_set_uint64(kf, "view", "margin-pos", prefs.margin_pos);
-    g_key_file_set_boolean(kf, "view", "insert-spaces", prefs.insert_spaces);
-    g_key_file_set_uint64(kf, "view", "tab-width", prefs.tab_width);
-    g_key_file_set_boolean(kf, "view", "whitespace", prefs.whitespace);
-    g_key_file_set_boolean(kf, "view", "indent-guides", prefs.indent_guides);
-    g_key_file_set_boolean(kf, "view", "wrap", prefs.wrap);
-    g_key_file_set_boolean(kf, "view", "bracket-match", prefs.bracket_match);
-    g_key_file_set_boolean(kf, "view", "auto-indent", prefs.auto_indent);
-    g_key_file_set_integer(kf, "view", "font-delta", prefs.font_delta);
-    g_key_file_set_integer(kf, "view", "win-w", prefs.win_w);
-    g_key_file_set_integer(kf, "view", "win-h", prefs.win_h);
-    g_key_file_set_boolean(kf, "view", "backup-on-save", prefs.backup_on_save);
-    g_key_file_set_boolean(kf, "view", "trim-trailing", prefs.trim_trailing);
-    g_key_file_set_boolean(kf, "view", "final-newline", prefs.final_newline);
-    g_key_file_set_boolean(kf, "view", "auto-save", prefs.auto_save);
-    g_key_file_set_boolean(kf, "view", "minimap", prefs.minimap);
+    dev_prefs_save_view(&prefs, kf);
     g_key_file_set_string_list(kf, "recent", "files",
                                (const gchar * const *)recent_paths,
                                (gsize)recent_count);
@@ -7289,6 +7203,7 @@ static gint run_smoke_test(void)
 
 int main(int argc, char **argv)
 {
+    dev_prefs_init(&prefs);
     mode_t um = umask(0);
     umask(um);
     g_default_mode = (guint32)(0666 & ~um);
