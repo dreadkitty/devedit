@@ -31,6 +31,7 @@ devedit = executable('devedit',
     'src/multicur.c',
     'src/sticky.c',
     'src/recovery.c',
+    'src/rainbow.c',
   ),
   dependencies: deps,
   include_directories: include_directories('.'),
@@ -179,3 +180,12 @@ recovery_test = executable('recovery-test',
 )
 
 test('recovery', recovery_test)
+
+rainbow_test = executable('rainbow-test',
+  sources: files('tests/rainbow_test.c', 'src/rainbow.c'),
+  dependencies: deps,
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('rainbow', rainbow_test)

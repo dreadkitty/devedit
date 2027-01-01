@@ -26,6 +26,8 @@ networking, no shell execution, no telemetry.
 - Crash recovery: unsaved changes (including untitled notes) are
   snapshotted automatically and restored on next launch if the editor
   was killed
+- Rainbow brackets: bracket characters are colorized by nesting depth
+  with a cycling six-color palette that adapts to the active theme
 - Workspace-wide search, including unsaved open documents, with optional
   regular-expression mode
 - Workspace-wide Replace All: atomically rewrites matching files while
