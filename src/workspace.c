@@ -3,7 +3,6 @@
 #endif
 
 #include "workspace.h"
-#include "appearance.h"
 
 #include <glib/gstdio.h>
 #include <string.h>
@@ -229,7 +228,8 @@ WorkspaceExplorer *workspace_explorer_new(WorkspaceOpenFileFunc open_file,
     g_object_ref_sink(explorer->box);
     gtk_style_context_add_class(gtk_widget_get_style_context(explorer->box),
                                 "workspace-explorer");
-    devedit_appearance_add_class(explorer->box, "devedit-explorer");
+    gtk_style_context_add_class(gtk_widget_get_style_context(explorer->box),
+                                "devedit-explorer");
 
     GtkWidget *header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
     gtk_style_context_add_class(gtk_widget_get_style_context(header), "explorer-header");
@@ -268,7 +268,7 @@ WorkspaceExplorer *workspace_explorer_new(WorkspaceOpenFileFunc open_file,
     gtk_widget_set_margin_bottom(empty, 28);
     gtk_widget_set_halign(empty, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(empty, GTK_ALIGN_CENTER);
-    devedit_appearance_add_class(empty, "workspace-empty");
+    gtk_style_context_add_class(gtk_widget_get_style_context(empty), "workspace-empty");
 
     GtkWidget *empty_icon = gtk_image_new_from_icon_name(
         "folder-open-symbolic", GTK_ICON_SIZE_DIALOG);
@@ -276,13 +276,15 @@ WorkspaceExplorer *workspace_explorer_new(WorkspaceOpenFileFunc open_file,
     gtk_widget_set_opacity(empty_icon, 0.72);
     GtkWidget *empty_title = gtk_label_new("No workspace open");
     gtk_widget_set_halign(empty_title, GTK_ALIGN_CENTER);
-    devedit_appearance_add_class(empty_title, "workspace-empty-title");
+    gtk_style_context_add_class(gtk_widget_get_style_context(empty_title),
+                                "workspace-empty-title");
     GtkWidget *hint = gtk_label_new(
         "Open a folder to browse files and work across your project.");
     gtk_label_set_line_wrap(GTK_LABEL(hint), TRUE);
     gtk_label_set_justify(GTK_LABEL(hint), GTK_JUSTIFY_CENTER);
     gtk_widget_set_halign(hint, GTK_ALIGN_CENTER);
-    devedit_appearance_add_class(hint, "workspace-empty-hint");
+    gtk_style_context_add_class(gtk_widget_get_style_context(hint),
+                                "workspace-empty-hint");
     GtkWidget *open_empty = gtk_button_new_with_label("Open Folder");
     gtk_button_set_image(GTK_BUTTON(open_empty),
         gtk_image_new_from_icon_name("folder-open-symbolic", GTK_ICON_SIZE_BUTTON));
