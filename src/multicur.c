@@ -107,10 +107,31 @@ void multicur_toggle_at(MultiCur *mc, gint line, guint col)
     }
     if (col > len) col = len;
     gtk_text_iter_forward_chars(&it, col);
+    GtkTextIter primary;
+    gtk_text_buffer_get_iter_at_mark(mc->buffer, &primary,
+        gtk_text_buffer_get_insert(mc->buffer));
+    if (gtk_text_iter_equal(&it, &primary)) return;
     /* Right gravity: the mark advances past text inserted at it. */
     GtkTextMark *mark =
         gtk_text_buffer_create_mark(mc->buffer, NULL, &it, FALSE);
     g_array_append_val(mc->marks, mark);
+}
+
+gboolean multicur_remove_at(MultiCur *mc, gint line, guint col)
+{
+    if (mc == NULL) return FALSE;
+    for (guint i = 0; i < mc->marks->len; i++) {
+        GtkTextMark *mark = g_array_index(mc->marks, GtkTextMark *, i);
+        gint mark_line;
+        guint mark_col;
+        mark_line_col(mc->buffer, mark, &mark_line, &mark_col);
+        if (mark_line == line && mark_col == col) {
+            gtk_text_buffer_delete_mark(mc->buffer, mark);
+            g_array_remove_index(mc->marks, i);
+            return TRUE;
+        }
+    }
+    return FALSE;
 }
 
 void multicur_clear(MultiCur *mc)

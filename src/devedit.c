@@ -2671,10 +2671,20 @@ static void on_draw_block_selection(GtkWidget *widget, cairo_t *cr,
 }
 
 /* ------------------------ multi-cursor editing ------------------------ */
-/* Extra cursors are GtkTextMarks (see src/multicur.c). Ctrl+Alt+click
+/* Extra cursors are GtkTextMarks (see src/multicur.c). Ctrl+click
  * adds or removes a cursor; input is mirrored to every extra cursor
- * while the primary cursor keeps its native behavior. Escape or a
- * plain click collapses back to one cursor. */
+ * while the primary cursor keeps its native behavior. Escape or an
+ * ordinary click collapses back to one cursor. */
+
+static void multicur_remove_primary_if_present(Doc *d, GtkWidget *view)
+{
+    GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));
+    GtkTextIter primary;
+    gtk_text_buffer_get_iter_at_mark(buffer, &primary,
+                                     gtk_text_buffer_get_insert(buffer));
+    multicur_remove_at(d->multicur, gtk_text_iter_get_line(&primary),
+                       (guint)gtk_text_iter_get_line_offset(&primary));
+}
 
 static gboolean on_view_key_press_multicur(GtkWidget *view, GdkEventKey *ev,
                                            gpointer data)
@@ -2695,6 +2705,7 @@ static gboolean on_view_key_press_multicur(GtkWidget *view, GdkEventKey *ev,
             gtk_widget_get_clipboard(view, GDK_SELECTION_CLIPBOARD);
         g_autofree gchar *text = gtk_clipboard_wait_for_text(clipboard);
         if (text != NULL) {
+            multicur_remove_primary_if_present(d, view);
             multicur_insert_text(d->multicur, text);
             gtk_widget_queue_draw(view);
         }
@@ -2717,18 +2728,28 @@ static gboolean on_view_key_press_multicur(GtkWidget *view, GdkEventKey *ev,
         multicur_move(d->multicur, MC_DOWN);
         break;
     case GDK_KEY_BackSpace:
-        if (editable) multicur_backspace(d->multicur);
+        if (editable) {
+            multicur_remove_primary_if_present(d, view);
+            multicur_backspace(d->multicur);
+        }
         break;
     case GDK_KEY_Delete:
-        if (editable) multicur_delete_forward(d->multicur);
+        if (editable) {
+            multicur_remove_primary_if_present(d, view);
+            multicur_delete_forward(d->multicur);
+        }
         break;
     case GDK_KEY_Return:
     case GDK_KEY_KP_Enter:
-        if (editable) multicur_insert_text(d->multicur, "\n");
+        if (editable) {
+            multicur_remove_primary_if_present(d, view);
+            multicur_insert_text(d->multicur, "\n");
+        }
         break;
     default: {
         gunichar uc = gdk_keyval_to_unicode(ev->keyval);
         if (uc != 0 && g_unichar_isprint(uc) && editable) {
+            multicur_remove_primary_if_present(d, view);
             gchar buf[8];
             gint n = g_unichar_to_utf8(uc, buf);
             buf[n] = '\0';

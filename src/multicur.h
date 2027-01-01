@@ -28,8 +28,10 @@ guint multicur_count(const MultiCur *mc);
 GtkTextMark *multicur_mark_at(MultiCur *mc, guint i);
 
 /* Adds a cursor at (line, col), or removes the nearby one when a
- * cursor already sits within one column of the position. */
+ * cursor already sits within one column of the position. The primary
+ * insertion position is never added as an extra cursor. */
 void multicur_toggle_at(MultiCur *mc, gint line, guint col);
+gboolean multicur_remove_at(MultiCur *mc, gint line, guint col);
 void multicur_clear(MultiCur *mc);
 
 /* Mirrors editing input to every extra cursor. Text is inserted at
