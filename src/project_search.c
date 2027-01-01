@@ -1001,16 +1001,22 @@ GtkWidget *devedit_project_search_new(DevEditProjectSearchOpen callback,
     gtk_box_pack_start(GTK_BOX(panel), heading, FALSE, FALSE, 0);
     state->entry = gtk_entry_new();
     gtk_entry_set_placeholder_text(GTK_ENTRY(state->entry), "Search workspace");
+    atk_object_set_name(gtk_widget_get_accessible(state->entry), "Search workspace files");
+    gtk_widget_set_tooltip_text(state->entry, "Search file names and contents in the open workspace");
     gtk_entry_set_icon_from_icon_name(GTK_ENTRY(state->entry), GTK_ENTRY_ICON_PRIMARY, "edit-find-symbolic");
     gtk_box_pack_start(GTK_BOX(panel), state->entry, FALSE, FALSE, 0);
     GtkWidget *replace_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     gtk_box_pack_start(GTK_BOX(panel), replace_row, FALSE, FALSE, 0);
     state->replace_entry = gtk_entry_new();
     gtk_entry_set_placeholder_text(GTK_ENTRY(state->replace_entry), "Replace with");
+    atk_object_set_name(gtk_widget_get_accessible(state->replace_entry), "Replace with text");
+    gtk_widget_set_tooltip_text(state->replace_entry, "Text to insert for each match");
     gtk_box_pack_start(GTK_BOX(replace_row), state->replace_entry, TRUE, TRUE, 0);
     state->replace_button = gtk_button_new_with_label("Replace All");
     gtk_widget_set_tooltip_text(state->replace_button,
         "Replace all matches in workspace files (open documents are skipped)");
+    atk_object_set_name(gtk_widget_get_accessible(state->replace_button),
+                        "Replace all matches in workspace files");
     gtk_box_pack_end(GTK_BOX(replace_row), state->replace_button, FALSE, FALSE, 0);
     g_signal_connect(state->replace_button, "clicked", G_CALLBACK(replace_clicked), panel);
     g_signal_connect(state->replace_entry, "activate", G_CALLBACK(replace_clicked), panel);
@@ -1018,14 +1024,19 @@ GtkWidget *devedit_project_search_new(DevEditProjectSearchOpen callback,
     gtk_box_pack_start(GTK_BOX(panel), controls, FALSE, FALSE, 0);
     state->case_button = gtk_toggle_button_new_with_label("Aa");
     gtk_widget_set_tooltip_text(state->case_button, "Match case");
+    atk_object_set_name(gtk_widget_get_accessible(state->case_button), "Match case");
     gtk_box_pack_start(GTK_BOX(controls), state->case_button, FALSE, FALSE, 0);
     state->regex_button = gtk_toggle_button_new_with_label(".*");
     gtk_widget_set_tooltip_text(state->regex_button, "Regular expression");
+    atk_object_set_name(gtk_widget_get_accessible(state->regex_button), "Use regular expressions");
     gtk_box_pack_start(GTK_BOX(controls), state->regex_button, FALSE, FALSE, 0);
     g_signal_connect(state->regex_button, "toggled", G_CALLBACK(query_changed), panel);
     state->run_button = gtk_button_new_with_label("Search");
+    gtk_widget_set_tooltip_text(state->run_button, "Search the open workspace");
+    atk_object_set_name(gtk_widget_get_accessible(state->run_button), "Search workspace");
     gtk_box_pack_end(GTK_BOX(controls), state->run_button, FALSE, FALSE, 0);
     state->status = gtk_label_new(NULL);
+    atk_object_set_name(gtk_widget_get_accessible(state->status), "Workspace search status");
     gtk_label_set_xalign(GTK_LABEL(state->status), 0.0f);
     gtk_label_set_line_wrap(GTK_LABEL(state->status), TRUE);
     gtk_box_pack_start(GTK_BOX(panel), state->status, FALSE, FALSE, 0);
@@ -1034,6 +1045,8 @@ GtkWidget *devedit_project_search_new(DevEditProjectSearchOpen callback,
     gtk_box_pack_start(GTK_BOX(panel), scroll, TRUE, TRUE, 0);
     state->store = gtk_tree_store_new(N_COLUMNS, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_INT);
     state->tree = gtk_tree_view_new_with_model(GTK_TREE_MODEL(state->store));
+    atk_object_set_name(gtk_widget_get_accessible(state->tree), "Workspace search results");
+    gtk_widget_set_tooltip_text(state->tree, "Select a result to open its file");
     gtk_tree_view_set_headers_visible(GTK_TREE_VIEW(state->tree), FALSE);
     GtkCellRenderer *renderer = gtk_cell_renderer_text_new();
     g_object_set(renderer, "ellipsize", PANGO_ELLIPSIZE_END, NULL);
