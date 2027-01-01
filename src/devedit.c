@@ -1588,11 +1588,12 @@ typedef struct {
     gboolean trim_trailing;
     gboolean final_newline;
     gboolean auto_save;
+    gboolean minimap;
 } Prefs;
 
 static Prefs prefs = {
     TRUE, 0, TRUE, TRUE, TRUE, 80u, TRUE, 4u, FALSE, TRUE, TRUE, TRUE, TRUE, 0,
-    1100, 750, FALSE, FALSE, FALSE, FALSE
+    1100, 750, FALSE, FALSE, FALSE, FALSE, TRUE
 };
 static gchar *workspace_root;
 
@@ -1658,6 +1659,7 @@ static void prefs_load(void)
         prefs.trim_trailing   = kf_bool(kf, "trim-trailing", FALSE);
         prefs.final_newline   = kf_bool(kf, "final-newline", FALSE);
         prefs.auto_save       = kf_bool(kf, "auto-save", FALSE);
+        prefs.minimap         = kf_bool(kf, "minimap", TRUE);
         gsize rn = 0;
         g_auto(GStrv) rlist = g_key_file_get_string_list(kf, "recent", "files", &rn, NULL);
         if (rlist != NULL) {
@@ -1715,6 +1717,7 @@ static void prefs_save(void)
     g_key_file_set_boolean(kf, "view", "trim-trailing", prefs.trim_trailing);
     g_key_file_set_boolean(kf, "view", "final-newline", prefs.final_newline);
     g_key_file_set_boolean(kf, "view", "auto-save", prefs.auto_save);
+    g_key_file_set_boolean(kf, "view", "minimap", prefs.minimap);
     g_key_file_set_string_list(kf, "recent", "files",
                                (const gchar * const *)recent_paths,
                                (gsize)recent_count);
@@ -1828,6 +1831,7 @@ typedef struct {
     GtkWidget *warn_bar, *warn_label;
     GtkWidget *save_item, *save_as_item, *save_btn;
     GtkWidget *wrap_item, *white_item, *guides_item, *ln_item, *hl_item, *marg_item;
+    GtkWidget *minimap_item;
     GtkWidget *search_bar, *search_entry, *replace_row, *replace_entry;
     GtkWidget *s_case, *s_word, *s_regex, *s_wrap, *count_label, *search_msg;
     GtkWidget *theme_items[N_THEMES];
@@ -1844,6 +1848,7 @@ typedef struct {
 } App;
 
 static App app;
+static GList *all_docs;
 static GPtrArray *saving_docs;
 
 static Doc *current_doc(void);
@@ -2022,6 +2027,9 @@ static void doc_unref(Doc *d)
         g_signal_handlers_disconnect_by_data(d->view, d);
     if (d->search != NULL)
         g_signal_handlers_disconnect_by_data(d->search, d);
+    all_docs = g_list_remove(all_docs, d);
+    if (d->minimap != NULL)
+        g_object_remove_weak_pointer(G_OBJECT(d->minimap), (gpointer *)&d->minimap);
     multicur_free(d->multicur);
     d->multicur = NULL;
     g_clear_object(&d->view);
@@ -2800,6 +2808,9 @@ static Doc *doc_new(const char *path, const char *label)
     gtk_box_pack_start(GTK_BOX(editor_row), scroll, TRUE, TRUE, 0);
     d->minimap = devedit_minimap_new(GTK_TEXT_VIEW(d->view));
     gtk_box_pack_end(GTK_BOX(editor_row), d->minimap, FALSE, FALSE, 0);
+    g_object_add_weak_pointer(G_OBJECT(d->minimap), (gpointer *)&d->minimap);
+    gtk_widget_set_visible(d->minimap, prefs.minimap);
+    all_docs = g_list_prepend(all_docs, d);
     GtkWidget *overlay = gtk_overlay_new();
     gtk_container_add(GTK_CONTAINER(overlay), editor_row);
     d->hint = gtk_label_new("Start typing\u2026\n\nCtrl+O  open a file    Ctrl+P  go to file");
@@ -3067,6 +3078,8 @@ static void refresh_ui(void)
         gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(app.hl_item), prefs.highlight_line);
     if (app.marg_item != NULL)
         gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(app.marg_item), prefs.right_margin);
+    if (app.minimap_item != NULL)
+        gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(app.minimap_item), prefs.minimap);
     for (gint i = 0; i < app.n_theme_items; i++)
         if (app.theme_items[i] != NULL)
             gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(app.theme_items[i]),
@@ -3992,6 +4005,19 @@ static void on_toggle_right_margin(GtkCheckMenuItem *item, gpointer data)
     if (app.ui_updating) return;
     prefs.right_margin = gtk_check_menu_item_get_active(item);
     apply_prefs_to_all();
+}
+
+static void on_toggle_minimap(GtkCheckMenuItem *item, gpointer data)
+{
+    (void)data;
+    if (app.ui_updating) return;
+    prefs.minimap = gtk_check_menu_item_get_active(item);
+    for (GList *l = all_docs; l != NULL; l = l->next) {
+        Doc *d = l->data;
+        if (d->minimap != NULL)
+            gtk_widget_set_visible(d->minimap, prefs.minimap);
+    }
+    prefs_save();
 }
 
 static void on_theme_selected(GtkCheckMenuItem *item, gpointer data)
@@ -6672,6 +6698,8 @@ static void build_ui(void)
                                  G_CALLBACK(on_toggle_highlight_line), prefs.highlight_line);
     app.marg_item = add_check_item(view_menu, "Show Right _Margin",
                                    G_CALLBACK(on_toggle_right_margin), prefs.right_margin);
+    app.minimap_item = add_check_item(view_menu, "Show _Minimap",
+                                      G_CALLBACK(on_toggle_minimap), prefs.minimap);
     gtk_menu_shell_append(GTK_MENU_SHELL(view_menu), gtk_separator_menu_item_new());
     add_menu_item(view_menu, "Zoom _In", GDK_KEY_plus, GDK_CONTROL_MASK,
                   G_CALLBACK(on_zoom_in), NULL);
@@ -6919,6 +6947,13 @@ static gint run_smoke_test(void)
     SMOKE_CHECK(app.window != NULL, "main window exists");
     SMOKE_CHECK(app.notebook != NULL, "notebook exists");
     SMOKE_CHECK(app.search_bar != NULL, "search bar exists");
+    SMOKE_CHECK(app.minimap_item != NULL, "View menu has a minimap visibility toggle");
+    Doc *smoke_doc = current_doc();
+    SMOKE_CHECK(smoke_doc != NULL && smoke_doc->minimap != NULL,
+                "editor minimap widget exists");
+    if (smoke_doc != NULL && smoke_doc->minimap != NULL)
+        SMOKE_CHECK(gtk_widget_get_visible(smoke_doc->minimap) == prefs.minimap,
+                    "editor minimap visibility matches the saved preference");
     const struct { const gchar *tooltip; const gchar *name; } search_controls[] = {
         { "Case sensitive", "Case sensitive" },
         { "Whole word", "Whole word" },
