@@ -82,8 +82,15 @@ meson setup build
 meson compile -C build
 ```
 
-> The editor loads its color schemes from `data/styles/` using a path baked
-> in at build time. Rebuild after moving or re-cloning the repository.
+Install the editor and its bundled themes (default prefix: `/usr/local`):
+
+```sh
+doas meson install -C build
+```
+
+> Uninstalled builds load color schemes from `data/styles/`. System installs
+> also install the bundled schemes under `share/devedit/styles/`, so the
+> source tree can be removed after installation.
 
 ## Test
 
