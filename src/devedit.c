@@ -43,6 +43,7 @@
 #include "multicur.h"
 #include "sticky.h"
 #include "recovery.h"
+#include "rainbow.h"
 #include "config.h"
 
 #define DEVEDIT_MAX_FILE_SIZE ((gsize)50u * 1024u * 1024u)
@@ -1808,6 +1809,7 @@ struct _Doc {
     MultiCur *multicur;
     guint recovery_timer;
     gchar *recovery_file;
+    guint rainbow_timer;
     guint64 mtime_sec, mtime_nsec, fsize;
     guint32 mode;
     guint64 nlink;
@@ -1939,6 +1941,9 @@ static void show_sidebar_page(gboolean search);
 static void on_split(GtkWidget *widget, gpointer data);
 static void recovery_schedule(Doc *d);
 static void recovery_cancel_timer(Doc *d);
+static void rainbow_schedule(Doc *d);
+static void rainbow_cancel_timer(Doc *d);
+static void rainbow_retheme(void);
 
 static gboolean on_pair_key(GtkWidget *view, GdkEventKey *event, gpointer data)
 {
@@ -2039,6 +2044,7 @@ static void doc_unref(Doc *d)
         g_signal_handlers_disconnect_by_data(d->search, d);
     all_docs = g_list_remove(all_docs, d);
     recovery_cancel_timer(d);
+    rainbow_cancel_timer(d);
     g_clear_pointer(&d->recovery_file, g_free);
     if (d->minimap != NULL)
         g_object_remove_weak_pointer(G_OBJECT(d->minimap), (gpointer *)&d->minimap);
@@ -2081,6 +2087,7 @@ static void on_buffer_changed(GtkTextBuffer *b, gpointer data)
     if (d->block_active && !d->block_mutating)
         d->block_active = FALSE;
     recovery_schedule(d);
+    rainbow_schedule(d);
     update_doc_hint(d);
     if (current_doc() == d && app.search_bar != NULL &&
         gtk_widget_get_visible(app.search_bar))
@@ -2444,6 +2451,7 @@ static void apply_theme(void)
     if (app.split_minimap != NULL)
         devedit_minimap_set_palette(app.split_minimap, t->bg, t->muted,
                                     t->accent, t->overlay);
+    rainbow_retheme();
     update_window_icon();
 }
 
@@ -3357,6 +3365,125 @@ static void load_op_free(LoadOp *op)
  * Snapshots are consumed when a document is recovered on startup, and
  * removed when the document is saved or its tab is closed. */
 
+/* -------------------------- rainbow brackets -------------------------- */
+/* Colorizes bracket pairs by nesting depth using text tags, cycling
+ * through theme colors. Scanning is debounced and bounded; huge
+ * documents are skipped. */
+
+#define RAINBOW_COLOR_COUNT 6u
+#define RAINBOW_MAX_CHARS   200000u
+
+static gboolean rainbow_enabled = TRUE; /* false in test modes */
+
+static const char *rainbow_color_at(const ThemeDef *t, guint depth)
+{
+    const char *colors[RAINBOW_COLOR_COUNT] = {
+        t->accent, t->accent2, t->ok, t->warn, t->info, t->danger
+    };
+    return colors[depth % RAINBOW_COLOR_COUNT];
+}
+
+static void rainbow_ensure_tags(GtkTextBuffer *buffer)
+{
+    GtkTextTagTable *table = gtk_text_buffer_get_tag_table(buffer);
+    const ThemeDef *t = cur_theme();
+    for (guint i = 0; i < RAINBOW_COLOR_COUNT; i++) {
+        g_autofree gchar *name = g_strdup_printf("rainbow-%u", i);
+        if (gtk_text_tag_table_lookup(table, name) != NULL) continue;
+        GtkTextTag *tag = gtk_text_tag_new(name);
+        GdkRGBA c;
+        if (gdk_rgba_parse(&c, rainbow_color_at(t, i)))
+            g_object_set(tag, "foreground-gdk", &c, "priority", 100, NULL);
+        gtk_text_tag_table_add(table, tag);
+        g_object_unref(tag);
+    }
+}
+
+static void rainbow_apply(Doc *d)
+{
+    if (d->detached || d->buffer == NULL || d->huge) return;
+    GtkTextBuffer *buffer = GTK_TEXT_BUFFER(d->buffer);
+    rainbow_ensure_tags(buffer);
+    GtkTextIter s, e;
+    gtk_text_buffer_get_bounds(buffer, &s, &e);
+    if (gtk_text_iter_get_offset(&e) > (gint)RAINBOW_MAX_CHARS) return;
+    g_autofree gchar *text = gtk_text_buffer_get_text(buffer, &s, &e, TRUE);
+    GArray *brackets = rainbow_scan(text, -1);
+
+    GtkTextTagTable *table = gtk_text_buffer_get_tag_table(buffer);
+    for (guint i = 0; i < RAINBOW_COLOR_COUNT; i++) {
+        g_autofree gchar *name = g_strdup_printf("rainbow-%u", i);
+        GtkTextTag *tag = gtk_text_tag_table_lookup(table, name);
+        if (tag != NULL)
+            gtk_text_buffer_remove_tag(buffer, tag, &s, &e);
+    }
+
+    GtkTextIter bit = s;
+    gint current = 0;
+    for (guint i = 0; i < brackets->len; i++) {
+        RainbowBracket *b = &g_array_index(brackets, RainbowBracket, i);
+        while (current < b->offset) {
+            if (!gtk_text_iter_forward_char(&bit)) break;
+            current++;
+        }
+        g_autofree gchar *name =
+            g_strdup_printf("rainbow-%u", b->depth % RAINBOW_COLOR_COUNT);
+        GtkTextTag *tag = gtk_text_tag_table_lookup(table, name);
+        if (tag == NULL) continue;
+        GtkTextIter bend = bit;
+        gtk_text_iter_forward_char(&bend);
+        gtk_text_buffer_apply_tag(buffer, tag, &bit, &bend);
+    }
+    g_array_unref(brackets);
+}
+
+static gboolean rainbow_write_cb(gpointer data)
+{
+    Doc *d = data;
+    d->rainbow_timer = 0;
+    rainbow_apply(d);
+    return G_SOURCE_REMOVE;
+}
+
+static void rainbow_schedule(Doc *d)
+{
+    if (!rainbow_enabled) return;
+    if (d->rainbow_timer != 0) {
+        g_source_remove(d->rainbow_timer);
+        d->rainbow_timer = 0;
+    }
+    if (d->detached || d->buffer == NULL || d->huge) return;
+    d->rainbow_timer = g_timeout_add(500, rainbow_write_cb, d);
+}
+
+static void rainbow_cancel_timer(Doc *d)
+{
+    if (d->rainbow_timer != 0) {
+        g_source_remove(d->rainbow_timer);
+        d->rainbow_timer = 0;
+    }
+}
+
+static void rainbow_retheme(void)
+{
+    const ThemeDef *t = cur_theme();
+    for (GList *l = all_docs; l != NULL; l = l->next) {
+        Doc *d = l->data;
+        if (d->buffer == NULL) continue;
+        GtkTextTagTable *table =
+            gtk_text_buffer_get_tag_table(GTK_TEXT_BUFFER(d->buffer));
+        for (guint i = 0; i < RAINBOW_COLOR_COUNT; i++) {
+            g_autofree gchar *name = g_strdup_printf("rainbow-%u", i);
+            GtkTextTag *tag = gtk_text_tag_table_lookup(table, name);
+            if (tag == NULL) continue;
+            GdkRGBA c;
+            if (gdk_rgba_parse(&c, rainbow_color_at(t, i)))
+                g_object_set(tag, "foreground-gdk", &c, NULL);
+        }
+        if (d->view != NULL) gtk_widget_queue_draw(d->view);
+    }
+}
+
 static GHashTable *pending_recovery; /* doc path -> recovered text */
 static gboolean recovery_enabled = TRUE; /* false in test modes */
 
@@ -3855,6 +3982,7 @@ static void detach_doc(Doc *d)
     if (!app.quitting && d->path != NULL) closed_push(d->path);
     d->detached = TRUE;
     recovery_cancel_timer(d);
+    rainbow_cancel_timer(d);
     recovery_clear_snapshot(d);
     if (d->cancel != NULL) g_cancellable_cancel(d->cancel);
     g_signal_handlers_disconnect_by_data(d->buffer, d);
@@ -7584,6 +7712,7 @@ int main(int argc, char **argv)
         if (g_strcmp0(argv[i], "--smoke-test") == 0) {
             smoke = TRUE;
             recovery_enabled = FALSE;
+            rainbow_enabled = FALSE;
         }
     }
 

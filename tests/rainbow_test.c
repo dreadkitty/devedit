@@ -1,0 +1,121 @@
+/* Unit tests for rainbow bracket scanning. Pure logic, no display. */
+
+#include <gtk/gtk.h>
+
+#include <string.h>
+
+#include "rainbow.h"
+
+static gint failures = 0;
+
+#define CHECK(cond, msg) G_STMT_START { \
+    if (!(cond)) { g_printerr("  [FAIL] %s\n", msg); failures++; } \
+} G_STMT_END
+
+static void check_bracket(GArray *a, guint i, gint offset, guint depth,
+                          gunichar ch, const char *msg)
+{
+    RainbowBracket *b = &g_array_index(a, RainbowBracket, i);
+    CHECK(b->offset == offset && b->depth == depth && b->ch == ch, msg);
+}
+
+static void test_simple(void)
+{
+    GArray *a = rainbow_scan("()", -1);
+    CHECK(a->len == 2, "pair produces two brackets");
+    check_bracket(a, 0, 0, 0, '(', "open at depth 0");
+    check_bracket(a, 1, 1, 0, ')', "close shares depth 0");
+    g_array_unref(a);
+}
+
+static void test_nested(void)
+{
+    GArray *a = rainbow_scan("([{}])", -1);
+    CHECK(a->len == 6, "nested scan count");
+    check_bracket(a, 0, 0, 0, '(', "outer open");
+    check_bracket(a, 1, 1, 1, '[', "middle open");
+    check_bracket(a, 2, 2, 2, '{', "inner open");
+    check_bracket(a, 3, 3, 2, '}', "inner close");
+    check_bracket(a, 4, 4, 1, ']', "middle close");
+    check_bracket(a, 5, 5, 0, ')', "outer close");
+    g_array_unref(a);
+}
+
+static void test_offsets_and_text(void)
+{
+    GArray *a = rainbow_scan("(a[b]c)", -1);
+    CHECK(a->len == 4, "scan with text count");
+    check_bracket(a, 0, 0, 0, '(', "first offset");
+    check_bracket(a, 1, 2, 1, '[', "middle offset");
+    check_bracket(a, 2, 4, 1, ']', "middle close offset");
+    check_bracket(a, 3, 6, 0, ')', "last offset");
+    g_array_unref(a);
+}
+
+static void test_strings_skipped(void)
+{
+    GArray *a = rainbow_scan("\"(\"", -1);
+    CHECK(a->len == 0, "bracket inside string ignored");
+    g_array_unref(a);
+
+    a = rainbow_scan("'it\\'s (x)'", -1);
+    CHECK(a->len == 0, "escaped quote keeps string open");
+    g_array_unref(a);
+
+    a = rainbow_scan("`code (x)`", -1);
+    CHECK(a->len == 0, "backtick string ignored");
+    g_array_unref(a);
+
+    a = rainbow_scan("\"a\" (b)", -1);
+    CHECK(a->len == 2, "brackets after string still found");
+    check_bracket(a, 0, 4, 0, '(', "offset after string");
+    g_array_unref(a);
+}
+
+static void test_unbalanced(void)
+{
+    GArray *a = rainbow_scan("(()", -1);
+    CHECK(a->len == 3, "unbalanced scan count");
+    check_bracket(a, 0, 0, 0, '(', "first open");
+    check_bracket(a, 1, 1, 1, '(', "second open deeper");
+    check_bracket(a, 2, 2, 1, ')', "close matches inner open");
+    g_array_unref(a);
+
+    a = rainbow_scan(")", -1);
+    CHECK(a->len == 1, "lone close counted");
+    check_bracket(a, 0, 0, 0, ')', "lone close depth zero");
+    g_array_unref(a);
+}
+
+static void test_multibyte(void)
+{
+    GArray *a = rainbow_scan("é(x)", -1);
+    CHECK(a->len == 2, "multibyte scan count");
+    check_bracket(a, 0, 1, 0, '(', "offset counts characters");
+    g_array_unref(a);
+}
+
+static void test_empty(void)
+{
+    GArray *a = rainbow_scan("", -1);
+    CHECK(a->len == 0, "empty text");
+    g_array_unref(a);
+    a = rainbow_scan(NULL, -1);
+    CHECK(a->len == 0, "NULL text");
+    g_array_unref(a);
+}
+
+int main(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    test_simple();
+    test_nested();
+    test_offsets_and_text();
+    test_strings_skipped();
+    test_unbalanced();
+    test_multibyte();
+    test_empty();
+    if (failures == 0) g_print("rainbow: all tests passed\n");
+    return failures == 0 ? 0 : 1;
+}
