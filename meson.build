@@ -29,6 +29,7 @@ devedit = executable('devedit',
     'src/minimap.c',
     'src/rectsel.c',
     'src/multicur.c',
+    'src/sticky.c',
   ),
   dependencies: deps,
   include_directories: include_directories('.'),
@@ -159,3 +160,12 @@ multicur_test = executable('multicur-test',
 )
 
 test('multicur', multicur_test)
+
+sticky_test = executable('sticky-test',
+  sources: files('tests/sticky_test.c', 'src/sticky.c'),
+  dependencies: deps,
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('sticky', sticky_test)
