@@ -3391,7 +3391,7 @@ static gboolean recovery_write_cb(gpointer data)
         }
     } else {
         gchar *file = NULL;
-        if (recovery_write_untitled(text, &file, &err)) {
+        if (recovery_write_untitled(text, d->recovery_file, &file, &err)) {
             g_free(d->recovery_file);
             d->recovery_file = file;
         } else {
