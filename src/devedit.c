@@ -5593,6 +5593,7 @@ static void show_shortcuts(void)
         { "Ctrl+Enter / Ctrl+Shift+Enter", "Insert line below / above" },
         { "Alt+Up / Alt+Down", "Move line" },
         { "Ctrl+/", "Toggle comment" },
+        { "Ctrl+Shift+M", "Toggle minimap" },
         { "Ctrl+Shift+P", "Command palette" },
         { "Ctrl+Alt+T", "Cycle theme" },
         { "Ctrl+Tab / Ctrl+Shift+Tab", "Next / previous tab" },
@@ -6730,6 +6731,8 @@ static void build_ui(void)
                                    G_CALLBACK(on_toggle_right_margin), prefs.right_margin);
     app.minimap_item = add_check_item(view_menu, "Show _Minimap",
                                       G_CALLBACK(on_toggle_minimap), prefs.minimap);
+    gtk_widget_add_accelerator(app.minimap_item, "activate", app.accel,
+        GDK_KEY_m, GDK_CONTROL_MASK | GDK_SHIFT_MASK, GTK_ACCEL_VISIBLE);
     gtk_menu_shell_append(GTK_MENU_SHELL(view_menu), gtk_separator_menu_item_new());
     add_menu_item(view_menu, "Zoom _In", GDK_KEY_plus, GDK_CONTROL_MASK,
                   G_CALLBACK(on_zoom_in), NULL);
