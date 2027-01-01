@@ -38,6 +38,7 @@ devedit = executable('devedit',
     'src/shortcuts.c',
     'src/palette.c',
     'src/themes.c',
+    'src/prefs.c',
   ),
   dependencies: deps,
   include_directories: include_directories('.'),
@@ -222,3 +223,12 @@ themes_test = executable('themes-test',
 )
 
 test('themes', themes_test)
+
+prefs_test = executable('prefs-test',
+  sources: files('tests/prefs_test.c', 'src/prefs.c'),
+  dependencies: deps,
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('prefs', prefs_test)
