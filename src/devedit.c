@@ -2470,22 +2470,16 @@ static gchar *document_breadcrumb(const Doc *d)
  * block while it is active; Escape or any ordinary click cancels it.
  * Columns are character offsets; short lines clamp to their end. */
 
-static guint view_iter_column(GtkTextView *view, gint x, gint y,
-                              GtkTextIter *out)
+static guint view_iter_column(GtkTextView *view, GdkWindow *event_window,
+                              gint x, gint y, GtkTextIter *out)
 {
     gint bx, by;
-    gtk_text_view_window_to_buffer_coords(view, GTK_TEXT_WINDOW_WIDGET,
-                                          x, y, &bx, &by);
+    GtkTextWindowType window_type = event_window != NULL
+        ? gtk_text_view_get_window_type(view, event_window)
+        : GTK_TEXT_WINDOW_WIDGET;
+    gtk_text_view_window_to_buffer_coords(view, window_type, x, y, &bx, &by);
     gtk_text_view_get_iter_at_location(view, out, bx, by);
-    GtkTextBuffer *buffer = gtk_text_view_get_buffer(view);
-    GtkTextIter start;
-    gtk_text_buffer_get_iter_at_line(buffer, &start, gtk_text_iter_get_line(out));
-    guint col = 0;
-    while (gtk_text_iter_compare(&start, out) < 0) {
-        if (!gtk_text_iter_forward_char(&start)) break;
-        col++;
-    }
-    return col;
+    return (guint)gtk_text_iter_get_line_offset(out);
 }
 
 static gboolean on_view_button_press(GtkWidget *widget, GdkEventButton *ev,
@@ -2501,7 +2495,7 @@ static gboolean on_view_button_press(GtkWidget *widget, GdkEventButton *ev,
         return FALSE;
     }
     GtkTextIter iter;
-    guint col = view_iter_column(GTK_TEXT_VIEW(widget), ev->x, ev->y, &iter);
+    guint col = view_iter_column(GTK_TEXT_VIEW(widget), ev->window, ev->x, ev->y, &iter);
     d->block_anchor.line = gtk_text_iter_get_line(&iter);
     d->block_anchor.col = col;
     d->block_current = d->block_anchor;
@@ -2543,7 +2537,8 @@ static gboolean on_view_key_press_block(GtkWidget *view, GdkEventKey *ev,
 {
     Doc *d = data;
     if (!d->block_active) return FALSE;
-    if (ev->keyval == GDK_KEY_Escape) {
+    guint keyval = gdk_keyval_to_lower(ev->keyval);
+    if (keyval == GDK_KEY_Escape) {
         d->block_active = FALSE;
         gtk_widget_queue_draw(view);
         return TRUE;
@@ -2555,20 +2550,20 @@ static gboolean on_view_key_press_block(GtkWidget *view, GdkEventKey *ev,
     rect_normalize(d->block_anchor, d->block_current, &top, &bottom,
                    &left, &right);
     if (ev->state & GDK_CONTROL_MASK) {
-        if (ev->keyval == GDK_KEY_c || (ev->keyval == GDK_KEY_x && editable)) {
+        if (keyval == GDK_KEY_c || (keyval == GDK_KEY_x && editable)) {
             g_autofree gchar *text =
                 rect_extract(buffer, top, bottom, left, right);
             GtkClipboard *clipboard =
                 gtk_widget_get_clipboard(view, GDK_SELECTION_CLIPBOARD);
             gtk_clipboard_set_text(clipboard, text, -1);
-            if (ev->keyval == GDK_KEY_x) {
+            if (keyval == GDK_KEY_x) {
                 d->block_mutating = TRUE;
                 rect_replace(buffer, top, bottom, left, right, "");
                 d->block_mutating = FALSE;
             }
             return TRUE;
         }
-        if (ev->keyval == GDK_KEY_v && editable) {
+        if (keyval == GDK_KEY_v && editable) {
             GtkClipboard *clipboard =
                 gtk_widget_get_clipboard(view, GDK_SELECTION_CLIPBOARD);
             g_autofree gchar *text = gtk_clipboard_wait_for_text(clipboard);
@@ -2580,7 +2575,7 @@ static gboolean on_view_key_press_block(GtkWidget *view, GdkEventKey *ev,
             return TRUE;
         }
     }
-    if (ev->keyval == GDK_KEY_Delete && editable) {
+    if (keyval == GDK_KEY_Delete && editable) {
         d->block_mutating = TRUE;
         rect_replace(buffer, top, bottom, left, right, "");
         d->block_mutating = FALSE;
