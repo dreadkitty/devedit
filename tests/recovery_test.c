@@ -35,6 +35,26 @@ static void test_roundtrip(void)
     g_clear_error(&error);
 }
 
+static void test_untitled_snapshot(void)
+{
+    const gchar *key = "untitled:123e4567-e89b-12d3-a456-426614174000";
+    GError *error = NULL;
+    CHECK(recovery_write(key, "unsaved scratch text", &error),
+          "write untitled snapshot");
+    g_autofree gchar *path = recovery_file_path(key);
+    gchar *doc_path = NULL, *text = NULL;
+    CHECK(recovery_read(path, &doc_path, &text, &error),
+          "read untitled snapshot");
+    CHECK(g_strcmp0(doc_path, key) == 0,
+          "untitled recovery identity is preserved");
+    CHECK(g_strcmp0(text, "unsaved scratch text") == 0,
+          "untitled text is preserved");
+    g_free(doc_path);
+    g_free(text);
+    CHECK(recovery_remove(key, &error), "remove untitled snapshot");
+    g_clear_error(&error);
+}
+
 static void test_paths(void)
 {
     g_autofree gchar *a = recovery_file_path("/tmp/a.txt");
@@ -96,6 +116,7 @@ int main(int argc, char **argv)
     g_setenv("XDG_CACHE_HOME", tmp, TRUE);
 
     test_roundtrip();
+    test_untitled_snapshot();
     test_paths();
     test_scan();
     test_malformed_skipped();
