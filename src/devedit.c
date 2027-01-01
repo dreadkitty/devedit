@@ -4651,22 +4651,42 @@ static void cmd_search_word_at_cursor(void)
 static gboolean on_pos_clicked(GtkWidget *w, GdkEventButton *ev, gpointer data)
 {
     (void)w; (void)data;
-    if (ev->button == 1) {
+    if (ev == NULL || ev->button == 1) {
         cmd_goto_line();
         return TRUE;
     }
     return FALSE;
 }
 
+static gboolean on_pos_key_press(GtkWidget *widget, GdkEventKey *event,
+                                  gpointer data)
+{
+    (void)widget;
+    (void)data;
+    if (event->keyval != GDK_KEY_Return && event->keyval != GDK_KEY_KP_Enter &&
+        event->keyval != GDK_KEY_space) return FALSE;
+    return on_pos_clicked(widget, NULL, NULL);
+}
+
 static gboolean on_ins_clicked(GtkWidget *w, GdkEventButton *ev, gpointer data)
 {
     (void)w; (void)data;
-    if (ev->button != 1) return FALSE;
+    if (ev != NULL && ev->button != 1) return FALSE;
     Doc *d = current_doc();
     if (d != NULL && d->view != NULL && !d->io_busy)
         gtk_text_view_set_overwrite(GTK_TEXT_VIEW(d->view),
             !gtk_text_view_get_overwrite(GTK_TEXT_VIEW(d->view)));
     return TRUE;
+}
+
+static gboolean on_ins_key_press(GtkWidget *widget, GdkEventKey *event,
+                                  gpointer data)
+{
+    (void)widget;
+    (void)data;
+    if (event->keyval != GDK_KEY_Return && event->keyval != GDK_KEY_KP_Enter &&
+        event->keyval != GDK_KEY_space) return FALSE;
+    return on_ins_clicked(widget, NULL, NULL);
 }
 
 /* Quick Open (Ctrl+P): fuzzy picker over recent files and the current
@@ -5813,7 +5833,7 @@ static GtkWidget *status_choice(GtkWidget *menu, const gchar *label, gint kind, 
 
 static gboolean on_status_press(GtkWidget *widget, GdkEventButton *event, gpointer data)
 {
-    if (event->button != 1) return FALSE;
+    if (event != NULL && event->button != 1) return FALSE;
     Doc *d = current_doc();
     if (d == NULL || d->io_busy) return FALSE;
     gint kind = GPOINTER_TO_INT(data);
@@ -5848,8 +5868,17 @@ static gboolean on_status_press(GtkWidget *widget, GdkEventButton *event, gpoint
     g_signal_connect_swapped(menu, "deactivate", G_CALLBACK(gtk_widget_destroy), menu);
     gtk_widget_show_all(menu);
     gtk_menu_popup_at_widget(GTK_MENU(menu), widget, GDK_GRAVITY_SOUTH_WEST,
-                             GDK_GRAVITY_NORTH_WEST, (GdkEvent *)event);
+                             GDK_GRAVITY_NORTH_WEST,
+                             event != NULL ? (GdkEvent *)event : NULL);
     return TRUE;
+}
+
+static gboolean on_status_key_press(GtkWidget *widget, GdkEventKey *event,
+                                      gpointer data)
+{
+    if (event->keyval != GDK_KEY_Return && event->keyval != GDK_KEY_KP_Enter &&
+        event->keyval != GDK_KEY_space) return FALSE;
+    return on_status_press(widget, NULL, data);
 }
 
 static GtkWidget *status_control(GtkWidget *label, gint kind, const gchar *tooltip)
@@ -5859,7 +5888,12 @@ static GtkWidget *status_control(GtkWidget *label, gint kind, const gchar *toolt
     devedit_appearance_add_class(event_box, "devedit-status-control");
     gtk_container_add(GTK_CONTAINER(event_box), label);
     gtk_widget_set_tooltip_text(event_box, tooltip);
+    gtk_widget_set_can_focus(event_box, TRUE);
+    gtk_widget_set_focus_on_click(event_box, TRUE);
+    atk_object_set_name(gtk_widget_get_accessible(event_box), tooltip);
     g_signal_connect(event_box, "button-press-event", G_CALLBACK(on_status_press),
+                     GINT_TO_POINTER(kind));
+    g_signal_connect(event_box, "key-press-event", G_CALLBACK(on_status_key_press),
                      GINT_TO_POINTER(kind));
     return event_box;
 }
@@ -6417,13 +6451,21 @@ static void build_ui(void)
     devedit_appearance_add_class(ins_ev, "devedit-status-control");
     gtk_container_add(GTK_CONTAINER(ins_ev), app.ins_label);
     gtk_widget_set_tooltip_text(ins_ev, "Click to toggle insert/overwrite");
+    gtk_widget_set_can_focus(ins_ev, TRUE);
+    gtk_widget_set_focus_on_click(ins_ev, TRUE);
+    atk_object_set_name(gtk_widget_get_accessible(ins_ev), "Toggle insert or overwrite mode");
     g_signal_connect(ins_ev, "button-press-event", G_CALLBACK(on_ins_clicked), NULL);
+    g_signal_connect(ins_ev, "key-press-event", G_CALLBACK(on_ins_key_press), NULL);
     GtkWidget *pos_ev = gtk_event_box_new();
     gtk_event_box_set_visible_window(GTK_EVENT_BOX(pos_ev), TRUE);
     devedit_appearance_add_class(pos_ev, "devedit-status-control");
     gtk_container_add(GTK_CONTAINER(pos_ev), app.pos_label);
     gtk_widget_set_tooltip_text(pos_ev, "Click to go to line");
+    gtk_widget_set_can_focus(pos_ev, TRUE);
+    gtk_widget_set_focus_on_click(pos_ev, TRUE);
+    atk_object_set_name(gtk_widget_get_accessible(pos_ev), "Go to line and column");
     g_signal_connect(pos_ev, "button-press-event", G_CALLBACK(on_pos_clicked), NULL);
+    g_signal_connect(pos_ev, "key-press-event", G_CALLBACK(on_pos_key_press), NULL);
     gtk_box_pack_start(GTK_BOX(status), pos_ev, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(status), status_control(app.indent_label, STATUS_INDENT,
         "Indentation"), FALSE, FALSE, 0);
@@ -6503,6 +6545,20 @@ static GtkWidget *find_label_text(GtkWidget *root, const gchar *text)
     return found;
 }
 
+static GtkWidget *find_widget_tooltip(GtkWidget *root, const gchar *tooltip)
+{
+    if (root == NULL) return NULL;
+    const gchar *current = gtk_widget_get_tooltip_text(root);
+    if (g_strcmp0(current, tooltip) == 0) return root;
+    if (!GTK_IS_CONTAINER(root)) return NULL;
+    GList *children = gtk_container_get_children(GTK_CONTAINER(root));
+    GtkWidget *found = NULL;
+    for (GList *l = children; l != NULL && found == NULL; l = l->next)
+        found = find_widget_tooltip(l->data, tooltip);
+    g_list_free(children);
+    return found;
+}
+
 static gint run_smoke_test(void)
 {
     gint failures = 0;
@@ -6516,6 +6572,20 @@ static gint run_smoke_test(void)
     SMOKE_CHECK(app.save_btn != NULL, "save button exists");
     SMOKE_CHECK(app.pos_label != NULL && app.lang_label != NULL,
                 "status bar labels exist");
+    GtkWidget *language_control = find_widget_tooltip(app.window, "Syntax language");
+    SMOKE_CHECK(language_control != NULL && gtk_widget_get_can_focus(language_control),
+                "syntax language status control is keyboard focusable");
+    if (language_control != NULL)
+        SMOKE_CHECK(gtk_widget_get_accessible(language_control) != NULL &&
+                    g_strcmp0(atk_object_get_name(
+                        gtk_widget_get_accessible(language_control)), "Syntax language") == 0,
+                    "syntax language status control has an accessible name");
+    GtkWidget *position_control = find_widget_tooltip(app.window, "Click to go to line");
+    GtkWidget *insert_control = find_widget_tooltip(app.window, "Click to toggle insert/overwrite");
+    SMOKE_CHECK(position_control != NULL && gtk_widget_get_can_focus(position_control),
+                "cursor position status control is keyboard focusable");
+    SMOKE_CHECK(insert_control != NULL && gtk_widget_get_can_focus(insert_control),
+                "insert mode status control is keyboard focusable");
 
     if (workspace_explorer_get_root(app.explorer) == NULL) {
         GtkWidget *explorer = workspace_explorer_widget(app.explorer);

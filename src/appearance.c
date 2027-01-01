@@ -95,11 +95,14 @@ void devedit_appearance_append_css(GString *css,
         ".devedit-status .devedit-status-control { background-color: transparent;"
         " border-radius: 5px; padding: 2px 5px; }\n"
         ".devedit-status .devedit-status-control:hover { background-color: %s; }\n"
+        ".devedit-status .devedit-status-control:focus { background-color: %s;"
+        " border: 1px solid %s; padding: 1px 4px; }\n"
         ".devedit-status button { background-image: none; background-color: transparent;"
         " border: 1px solid transparent; border-radius: 4px; padding: 2px 6px; color: %s; }\n"
         ".devedit-status button:hover { background-color: %s; color: %s; }\n"
         ".devedit-breadcrumb { background-color: %s; border-bottom: 1px solid %s;"
         " color: %s; padding: 5px 12px; font-size: 9pt; }\n",
-        p->surface, p->border, p->muted, p->hover, p->muted, p->hover, p->text,
+        p->surface, p->border, p->muted, p->hover, p->accent, p->accent,
+        p->muted, p->hover, p->text,
         p->bg, p->border, p->muted);
 }
