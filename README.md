@@ -29,7 +29,7 @@ networking, no shell execution, no telemetry.
   skipping open documents and files changed externally
 - Find & replace with whole-word and regular-expression modes
 - Quick Open (`Ctrl+P`) and a command palette (`Ctrl+Shift+P`)
-- Word completion (`Ctrl+Space`) with candidates from the open document
+- Word completion (`Ctrl+Space`) with candidates from all open documents
 - Word-wise editing: `Ctrl+Left/Right` to move by word, `Ctrl+Delete` and
   `Ctrl+Backspace` to delete words
 - Rectangular (block) selection with `Ctrl+Shift+drag`; `Ctrl+C`/`Ctrl+X`/`Ctrl+V`/

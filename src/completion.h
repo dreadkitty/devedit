@@ -19,6 +19,14 @@ gchar *dev_completion_prefix_at(GtkTextBuffer *buffer, const GtkTextIter *cursor
 gchar **dev_completion_candidates(GtkTextBuffer *buffer, const gchar *prefix,
                                   const gchar *exclude_word);
 
+/* Like dev_completion_candidates, but collects unique matching words
+ * from several buffers at once, deduplicated across buffers and sorted
+ * alphabetically. NULL buffers are skipped. Free with g_strfreev(). */
+gchar **dev_completion_candidates_multi(GtkTextBuffer *const *buffers,
+                                        guint n_buffers,
+                                        const gchar *prefix,
+                                        const gchar *exclude_word);
+
 /* Replace the whole word at the cursor — the word characters before and
  * after it — with word, and leave the cursor at the end of the inserted
  * text. When no word character touches the cursor, word is inserted at the

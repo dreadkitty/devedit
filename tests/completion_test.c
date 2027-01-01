@@ -208,12 +208,51 @@ static void test_apply(void)
     g_object_unref(b);
 }
 
+static void test_candidates_multi(void)
+{
+    GtkTextBuffer *a = make_buffer("alpha alphabet alpine\nbeta");
+    GtkTextBuffer *b = make_buffer("alpine atlas\nalpha beta");
+    GtkTextBuffer *dirs[] = { a, b };
+
+    gchar **c = dev_completion_candidates_multi(dirs, 2, "alp", NULL);
+    CHECK(g_strv_length(c) == 3, "words deduplicated across buffers");
+    CHECK(strcmp(c[0], "alpha") == 0 && strcmp(c[1], "alphabet") == 0 &&
+          strcmp(c[2], "alpine") == 0, "merged candidates sorted");
+    g_strfreev(c);
+
+    c = dev_completion_candidates_multi(dirs, 2, "at", NULL);
+    CHECK(g_strv_length(c) == 1 && strcmp(c[0], "atlas") == 0,
+          "prefix filter applies across buffers");
+    g_strfreev(c);
+
+    c = dev_completion_candidates_multi(dirs, 2, "alp", "alpha");
+    CHECK(g_strv_length(c) == 2 && strcmp(c[0], "alphabet") == 0 &&
+          strcmp(c[1], "alpine") == 0, "excluded word applies across buffers");
+    g_strfreev(c);
+
+    gchar **single = dev_completion_candidates(a, "alp", NULL);
+    gchar **multi = dev_completion_candidates_multi(dirs, 1, "alp", NULL);
+    CHECK(g_strv_length(single) == g_strv_length(multi),
+          "single buffer matches multi with one buffer");
+    g_strfreev(single);
+    g_strfreev(multi);
+
+    GtkTextBuffer *with_null[] = { NULL, b };
+    c = dev_completion_candidates_multi(with_null, 2, "alp", NULL);
+    CHECK(g_strv_length(c) == 2, "NULL buffers are skipped");
+    g_strfreev(c);
+
+    g_object_unref(a);
+    g_object_unref(b);
+}
+
 int main(int argc, char **argv)
 {
     if (!gtk_init_check(&argc, &argv)) return 77;
     test_word_char();
     test_prefix_at();
     test_candidates();
+    test_candidates_multi();
     test_apply();
     if (failures == 0) g_print("completion: all tests passed\n");
     return failures == 0 ? 0 : 1;

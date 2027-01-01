@@ -4795,7 +4795,22 @@ static void cmd_complete(Doc *d)
         gtk_text_iter_forward_char(&word_end);
     g_autofree gchar *suffix = gtk_text_buffer_get_text(buffer, &cursor, &word_end, FALSE);
     g_autofree gchar *current_word = g_strconcat(prefix, suffix, NULL);
-    gchar **candidates = dev_completion_candidates(buffer, prefix, current_word);
+    gchar **candidates;
+    {
+        guint n_docs = g_list_length(all_docs);
+        GtkTextBuffer **buffers = g_new(GtkTextBuffer *, n_docs + 1);
+        guint n = 0;
+        buffers[n++] = GTK_TEXT_BUFFER(d->buffer);
+        for (GList *l = all_docs; l != NULL; l = l->next) {
+            Doc *other = l->data;
+            if (other == d || other->detached || other->buffer == NULL)
+                continue;
+            buffers[n++] = GTK_TEXT_BUFFER(other->buffer);
+        }
+        candidates = dev_completion_candidates_multi(buffers, n, prefix,
+                                                     current_word);
+        g_free(buffers);
+    }
     g_free(prefix);
     if (candidates == NULL || candidates[0] == NULL) {
         g_strfreev(candidates);

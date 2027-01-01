@@ -25,14 +25,10 @@ static gint compare_words(gconstpointer a, gconstpointer b)
     return g_strcmp0(*(const gchar *const *)a, *(const gchar *const *)b);
 }
 
-gchar **dev_completion_candidates(GtkTextBuffer *buffer, const gchar *prefix,
-                                   const gchar *exclude_word)
+static void collect_words(const gchar *text, const gchar *prefix,
+                          const gchar *exclude_word, GHashTable *seen,
+                          GPtrArray *words)
 {
-    GtkTextIter start, end;
-    gtk_text_buffer_get_bounds(buffer, &start, &end);
-    gchar *text = gtk_text_buffer_get_text(buffer, &start, &end, FALSE);
-    GHashTable *seen = g_hash_table_new(g_str_hash, g_str_equal);
-    GPtrArray *words = g_ptr_array_new();
     gsize prefix_len = strlen(prefix);
     const gchar *p = text;
     while (*p != '\0') {
@@ -53,11 +49,34 @@ gchar **dev_completion_candidates(GtkTextBuffer *buffer, const gchar *prefix,
             g_free(word);
         }
     }
-    g_free(text);
+}
+
+gchar **dev_completion_candidates_multi(GtkTextBuffer *const *buffers,
+                                        guint n_buffers,
+                                        const gchar *prefix,
+                                        const gchar *exclude_word)
+{
+    GHashTable *seen = g_hash_table_new(g_str_hash, g_str_equal);
+    GPtrArray *words = g_ptr_array_new();
+    for (guint i = 0; i < n_buffers; i++) {
+        if (buffers[i] == NULL) continue;
+        GtkTextIter start, end;
+        gtk_text_buffer_get_bounds(buffers[i], &start, &end);
+        gchar *text = gtk_text_buffer_get_text(buffers[i], &start, &end, FALSE);
+        collect_words(text, prefix, exclude_word, seen, words);
+        g_free(text);
+    }
     g_hash_table_destroy(seen);
     g_ptr_array_sort(words, compare_words);
     g_ptr_array_add(words, NULL);
     return (gchar **)g_ptr_array_free(words, FALSE);
+}
+
+gchar **dev_completion_candidates(GtkTextBuffer *buffer, const gchar *prefix,
+                                  const gchar *exclude_word)
+{
+    GtkTextBuffer *one[] = { buffer };
+    return dev_completion_candidates_multi(one, 1, prefix, exclude_word);
 }
 
 void dev_completion_apply(GtkTextBuffer *buffer, const gchar *word)
