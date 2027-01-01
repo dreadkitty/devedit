@@ -81,6 +81,25 @@ int main(void)
     /* Order now: c, b, a again (c was head). Cycle fresh: depth1 = b. */
     CHECK(dev_mru_cycle(&m, +1, 5500) == &b);
 
+    /* Closing any tab invalidates the active cycle, even when the
+     * removed item was before the currently selected depth. */
+    reset(&m);
+    dev_mru_touch(&m, &a);
+    dev_mru_touch(&m, &b);
+    dev_mru_touch(&m, &c);
+    CHECK(dev_mru_cycle(&m, +1, 2000) == &b);
+    CHECK(dev_mru_cycling(&m, 2000));
+    dev_mru_forget(&m, &c); /* remove the head before the current depth */
+    CHECK(!dev_mru_cycling(&m, 2000));
+    CHECK(dev_mru_cycle(&m, +1, 2100) == &a);
+    CHECK(g_list_length(m.items) == 2);
+
+    /* Keep the following removal checks independent of the cycle test. */
+    reset(&m);
+    dev_mru_touch(&m, &a);
+    dev_mru_touch(&m, &b);
+    dev_mru_touch(&m, &c);
+
     /* Forget removes items and never crashes on missing ones. */
     dev_mru_forget(&m, &b);
     CHECK(g_list_length(m.items) == 2);
