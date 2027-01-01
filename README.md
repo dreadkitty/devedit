@@ -173,7 +173,7 @@ session) to defaults.
 ## Safety & privacy
 
 - Atomic saves via temporary file + rename, with TOCTOU re-checks
-- Refuses symlinks, non-regular files, and files over 50 MB when loading
+- Resolves file symlinks to canonical target paths; refuses symlink swaps, non-regular files, and files over 50 MB when loading
 - External modifications are detected before saving
 - No networking, no shell execution, no telemetry, no analytics
 
