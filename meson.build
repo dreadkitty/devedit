@@ -37,6 +37,7 @@ devedit = executable('devedit',
     'src/dialogs.c',
     'src/shortcuts.c',
     'src/palette.c',
+    'src/themes.c',
   ),
   dependencies: deps,
   include_directories: include_directories('.'),
@@ -212,3 +213,12 @@ mru_test = executable('mru-test',
 )
 
 test('mru', mru_test)
+
+themes_test = executable('themes-test',
+  sources: files('tests/themes_test.c', 'src/themes.c', 'src/appearance.c'),
+  dependencies: deps,
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('themes', themes_test)
