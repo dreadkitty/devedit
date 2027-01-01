@@ -4008,16 +4008,21 @@ static void on_toggle_right_margin(GtkCheckMenuItem *item, gpointer data)
     apply_prefs_to_all();
 }
 
+static void apply_minimap_visibility(gboolean visible)
+{
+    prefs.minimap = visible;
+    for (GList *l = all_docs; l != NULL; l = l->next) {
+        Doc *d = l->data;
+        if (d->minimap != NULL)
+            gtk_widget_set_visible(d->minimap, visible);
+    }
+}
+
 static void on_toggle_minimap(GtkCheckMenuItem *item, gpointer data)
 {
     (void)data;
     if (app.ui_updating) return;
-    prefs.minimap = gtk_check_menu_item_get_active(item);
-    for (GList *l = all_docs; l != NULL; l = l->next) {
-        Doc *d = l->data;
-        if (d->minimap != NULL)
-            gtk_widget_set_visible(d->minimap, prefs.minimap);
-    }
+    apply_minimap_visibility(gtk_check_menu_item_get_active(item));
     prefs_save();
 }
 
@@ -4199,12 +4204,8 @@ static void on_preferences(GtkWidget *w, gpointer data)
         prefs.trim_trailing  = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_tr));
         prefs.final_newline  = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_nl));
         prefs.auto_save      = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_as));
-        prefs.minimap        = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_minimap));
-        for (GList *l = all_docs; l != NULL; l = l->next) {
-            Doc *doc = l->data;
-            if (doc->minimap != NULL)
-                gtk_widget_set_visible(doc->minimap, prefs.minimap);
-        }
+        apply_minimap_visibility(
+            gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(c_minimap)));
         prefs.tab_width      = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(s_tab));
         prefs.margin_pos     = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(s_mar));
         gint npages = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook));
