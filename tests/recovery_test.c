@@ -60,7 +60,8 @@ static void test_scan(void)
      * snapshot inside the recovery directory. */
     g_autofree gchar *one_path = recovery_file_path("/tmp/one.txt");
     g_autofree gchar *two_path = recovery_file_path("/tmp/two.txt");
-    g_autofree gchar *link_path = g_build_filename(recovery_dir(), "linked.rec", NULL);
+    g_autofree gchar *rec_dir = recovery_dir();
+    g_autofree gchar *link_path = g_build_filename(rec_dir, "linked.rec", NULL);
     CHECK(symlink(one_path, link_path) == 0, "create recovery symlink");
     struct utimbuf older = { .actime = 100, .modtime = 100 };
     struct utimbuf newer = { .actime = 200, .modtime = 200 };
@@ -152,7 +153,8 @@ static void test_read_rejects_unsafe_files(void)
     CHECK(recovery_write("/tmp/safe-read.txt", "snapshot\\n", &error),
           "write source snapshot");
     g_autofree gchar *source = recovery_file_path("/tmp/safe-read.txt");
-    g_autofree gchar *link = g_build_filename(recovery_dir(), "linked-read.rec", NULL);
+    g_autofree gchar *rec_dir = recovery_dir();
+    g_autofree gchar *link = g_build_filename(rec_dir, "linked-read.rec", NULL);
     CHECK(symlink(source, link) == 0, "create read symlink");
     gchar *doc_path = NULL, *text = NULL;
     CHECK(!recovery_read(link, &doc_path, &text, &error),
@@ -161,7 +163,7 @@ static void test_read_rejects_unsafe_files(void)
     g_free(doc_path);
     g_free(text);
 
-    g_autofree gchar *large = g_build_filename(recovery_dir(), "large.rec", NULL);
+    g_autofree gchar *large = g_build_filename(rec_dir, "large.rec", NULL);
     int fd = g_open(large, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
     CHECK(fd >= 0, "create oversized snapshot");
     if (fd >= 0) {
