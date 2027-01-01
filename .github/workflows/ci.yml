@@ -42,3 +42,11 @@ jobs:
 
       - name: Run tests
         run: xvfb-run -a meson test -C build --print-errorlogs
+
+      - name: Stage install and verify bundled themes
+        run: |
+          stage="$RUNNER_TEMP/devedit-stage"
+          meson install -C build --destdir "$stage"
+          styles="$stage/usr/local/share/devedit/styles"
+          test -d "$styles"
+          test "$(find "$styles" -maxdepth 1 -type f -name '*.xml' | wc -l)" -eq 6
