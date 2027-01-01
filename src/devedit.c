@@ -2809,6 +2809,7 @@ static Doc *doc_new(const char *path, const char *label)
     d->minimap = devedit_minimap_new(GTK_TEXT_VIEW(d->view));
     gtk_box_pack_end(GTK_BOX(editor_row), d->minimap, FALSE, FALSE, 0);
     g_object_add_weak_pointer(G_OBJECT(d->minimap), (gpointer *)&d->minimap);
+    gtk_widget_set_no_show_all(d->minimap, TRUE);
     gtk_widget_set_visible(d->minimap, prefs.minimap);
     all_docs = g_list_prepend(all_docs, d);
     GtkWidget *overlay = gtk_overlay_new();
