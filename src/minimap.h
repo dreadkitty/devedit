@@ -8,6 +8,8 @@ G_BEGIN_DECLS
 /* Pure layout helpers, exposed for unit testing. */
 guint minimap_line_step(guint n_lines, guint max_rows);
 guint minimap_bar_width(guint line_len, guint max_len, guint max_width);
+/* Returns the sampled line width, or zero when the sampled text is blank. */
+guint minimap_line_length(GtkTextIter *line);
 
 /* Creates a minimap strip tracking the given text view. The view is held
  * by weak pointer, so the strip is safe even if the view is destroyed

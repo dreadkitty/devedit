@@ -52,30 +52,21 @@ static void minimap_invalidate(gpointer instance, gpointer data)
     gtk_widget_queue_draw(GTK_WIDGET(data));
 }
 
-/* Length of the line at iter in characters, scanning at most
- * MINIMAP_SCAN_CHARS glyphs and stopping at the first non-whitespace
- * content measure: we want the visual width of the text, so trailing
- * whitespace beyond the scan cap does not matter. */
-static guint minimap_line_length(GtkTextIter *line)
+/* Approximate line width from a bounded prefix. Whitespace-only prefixes
+ * are treated as blank so a pathological long line cannot stall redraws. */
+guint minimap_line_length(GtkTextIter *line)
 {
     GtkTextIter scan = *line;
     guint len = 0;
+    gboolean has_text = FALSE;
     while (len < MINIMAP_SCAN_CHARS && !gtk_text_iter_ends_line(&scan)) {
+        gunichar ch = gtk_text_iter_get_char(&scan);
+        if (ch != ' ' && ch != '\t') has_text = TRUE;
         len++;
         if (!gtk_text_iter_forward_char(&scan)) break;
     }
-    return len;
-}
-
-static gboolean minimap_line_has_text(GtkTextIter *line)
-{
-    GtkTextIter scan = *line;
-    while (!gtk_text_iter_ends_line(&scan)) {
-        gunichar ch = gtk_text_iter_get_char(&scan);
-        if (ch != ' ' && ch != '\t') return TRUE;
-        if (!gtk_text_iter_forward_char(&scan)) break;
-    }
-    return FALSE;
+    /* Keep every sampled line bounded, including whitespace-only lines. */
+    return has_text ? len : 0;
 }
 
 void devedit_minimap_draw(cairo_t *cr, GtkTextView *view, guint width,
@@ -118,8 +109,8 @@ void devedit_minimap_draw(cairo_t *cr, GtkTextView *view, guint width,
         for (gint line = 0; line < n_lines; line += (gint)step) {
             GtkTextIter iter;
             gtk_text_buffer_get_iter_at_line(buffer, &iter, line);
-            if (!minimap_line_has_text(&iter)) continue;
             guint len = minimap_line_length(&iter);
+            if (len == 0) continue;
             guint w = minimap_bar_width(len, MINIMAP_SCAN_CHARS, bar_width_max);
             if (w == 0) continue;
             double y = (double)line * row_h;
@@ -247,8 +238,10 @@ GtkWidget *devedit_minimap_new(GtkTextView *view)
                             G_CALLBACK(minimap_invalidate), area, 0);
     g_signal_connect_object(buffer, "mark-set",
                             G_CALLBACK(minimap_invalidate), area, 0);
-    g_signal_connect_object(view, "notify::visible-rect",
-                            G_CALLBACK(minimap_invalidate), area, 0);
+    GtkAdjustment *vadj = gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(view));
+    if (vadj != NULL)
+        g_signal_connect_object(vadj, "value-changed",
+                                G_CALLBACK(minimap_invalidate), area, 0);
     g_signal_connect(area, "draw", G_CALLBACK(minimap_on_draw), mm);
     g_signal_connect(area, "button-press-event",
                      G_CALLBACK(minimap_on_button_press), mm);

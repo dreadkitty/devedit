@@ -32,6 +32,32 @@ static void test_bar_width(void)
     CHECK(minimap_bar_width(100, 200, 0) == 0, "zero max width is zero");
 }
 
+static void test_line_length_is_bounded(void)
+{
+    GtkTextBuffer *buffer = gtk_text_buffer_new(NULL);
+    GString *text = g_string_new("    \n   code\nx");
+    for (guint i = 0; i < 5000; i++) g_string_append_c(text, ' ');
+    g_string_append_c(text, '\n');
+    for (guint i = 0; i < 200; i++) g_string_append_c(text, ' ');
+    g_string_append(text, "late\n");
+    gtk_text_buffer_set_text(buffer, text->str, (gint)text->len);
+
+    GtkTextIter line;
+    gtk_text_buffer_get_iter_at_line(buffer, &line, 0);
+    CHECK(minimap_line_length(&line) == 0, "whitespace-only line has no bar");
+    gtk_text_buffer_get_iter_at_line(buffer, &line, 1);
+    CHECK(minimap_line_length(&line) == 7, "nonempty line width is sampled");
+    gtk_text_buffer_get_iter_at_line(buffer, &line, 2);
+    CHECK(minimap_line_length(&line) == 200,
+          "long lines are capped at the scan budget");
+    gtk_text_buffer_get_iter_at_line(buffer, &line, 3);
+    CHECK(minimap_line_length(&line) == 0,
+          "content beyond the scan budget does not trigger an unbounded scan");
+
+    g_string_free(text, TRUE);
+    g_object_unref(buffer);
+}
+
 static void pixel_at(cairo_surface_t *surface, int x, int y,
                      guint8 *b, guint8 *g, guint8 *r, guint8 *a)
 {
@@ -93,14 +119,24 @@ static void test_weak_view_lifetime(void)
     gtk_text_buffer_set_text(buffer, "one\ntwo\n", -1);
     GtkWidget *view = gtk_text_view_new_with_buffer(buffer);
     g_object_ref_sink(view);
+    GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
+    g_object_ref_sink(scroll);
+    gtk_container_add(GTK_CONTAINER(scroll), view);
 
     GtkWidget *mm = devedit_minimap_new(GTK_TEXT_VIEW(view));
     g_object_ref_sink(mm);
+    GtkAdjustment *vadj = gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(view));
+    guint signal_id = g_signal_lookup("value-changed", GTK_TYPE_ADJUSTMENT);
+    gulong handler = vadj != NULL
+        ? g_signal_handler_find(vadj, G_SIGNAL_MATCH_ID | G_SIGNAL_MATCH_DATA,
+                                signal_id, 0, NULL, NULL, mm) : 0;
+    CHECK(handler != 0, "vertical scrolling invalidates the minimap");
     devedit_minimap_set_palette(mm, "#1e1e2e", "#cdd6f4", "#89b4fa",
                                 "#313244");
 
     /* Destroy the view first: the minimap must survive via weak pointer. */
-    gtk_widget_destroy(view);
+    gtk_widget_destroy(scroll);
+    g_object_unref(scroll);
     g_object_unref(view);
     gtk_widget_destroy(mm);
     g_object_unref(mm);
@@ -113,6 +149,7 @@ int main(int argc, char **argv)
     if (!gtk_init_check(&argc, &argv)) return 77;
     test_line_step();
     test_bar_width();
+    test_line_length_is_bounded();
     test_draw_offscreen();
     test_weak_view_lifetime();
     if (failures == 0) g_print("minimap: all tests passed\n");
