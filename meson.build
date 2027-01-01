@@ -26,6 +26,7 @@ devedit = executable('devedit',
     'src/file_index.c',
     'src/project_search.c',
     'src/workspace.c',
+    'src/minimap.c',
   ),
   dependencies: deps,
   include_directories: include_directories('.'),
@@ -124,6 +125,15 @@ appearance_test = executable('appearance-test',
 )
 
 test('appearance', appearance_test)
+
+minimap_test = executable('minimap-test',
+  sources: files('tests/minimap_test.c', 'src/minimap.c'),
+  dependencies: deps,
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('minimap', minimap_test)
 
 install_data('devedit.desktop',
   install_dir: get_option('datadir') / 'applications')
