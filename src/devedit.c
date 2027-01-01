@@ -7263,6 +7263,13 @@ static gint run_smoke_test(void)
         SMOKE_CHECK(description != NULL && *description != '\0',
                     "status control exposes its current value to assistive technology");
     }
+    if (current_doc() != NULL && app.position_control != NULL) {
+        update_position_label(current_doc());
+        SMOKE_CHECK(g_strcmp0(
+            atk_object_get_description(gtk_widget_get_accessible(app.position_control)),
+            gtk_label_get_text(GTK_LABEL(app.pos_label))) == 0,
+            "cursor-position accessible description tracks the live label");
+    }
     if (app.ins_control != NULL && current_doc() != NULL &&
         current_doc()->view != NULL) {
         Doc *status_doc = current_doc();
