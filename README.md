@@ -82,8 +82,15 @@ meson setup build
 meson compile -C build
 ```
 
-> The editor loads its color schemes from `data/styles/` using a path baked
-> in at build time. Rebuild after moving or re-cloning the repository.
+Install the editor and its bundled themes (default prefix: `/usr/local`):
+
+```sh
+doas meson install -C build
+```
+
+> Uninstalled builds load color schemes from `data/styles/`. System installs
+> also install the bundled schemes under `share/devedit/styles/`, so the
+> source tree can be removed after installation.
 
 ## Test
 
@@ -187,4 +194,7 @@ tests/          regression test suites and the save-race interposer
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+The DevEdit application is licensed under Apache-2.0; the bundled
+GtkSourceView-derived Graphite style scheme retains LGPL-2.1-or-later terms.
+See [LICENSE](LICENSE), [COPYING.LESSER](COPYING.LESSER), and
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

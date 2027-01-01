@@ -6,6 +6,9 @@
  Copyright (C) 2007 GtkSourceView team
  Author: Paolo Borelli <pborelli@gnome.org>
 
+ DevEdit modifications (Graphite palette and editor-specific styles): 2026-12-30.
+ Original GtkSourceView copyright and LGPL-2.1-or-later terms are retained.
+
  GtkSourceView is free software; you can redistribute it and/or
  modify it under the terms of the GNU Lesser General Public
  License as published by the Free Software Foundation; either
