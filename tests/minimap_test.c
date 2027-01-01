@@ -180,6 +180,51 @@ static void test_weak_view_lifetime(void)
     CHECK(TRUE, "view destroyed before minimap does not crash");
 }
 
+static guint critical_count = 0;
+
+static void count_critical(const gchar *domain, GLogLevelFlags level,
+                           const gchar *message, gpointer data)
+{
+    (void)domain; (void)level; (void)message; (void)data;
+    critical_count++;
+}
+
+/* Regression test: every minimap signal callback must match its signal's
+ * exact parameter list. A callback with fewer parameters than the signal
+ * binds user_data to the wrong argument, and queue_draw on the resulting
+ * garbage pointer logs GLib criticals (the "invalid uninstantiatable type
+ * in cast to GtkWidget" / "gtk_widget_queue_draw assertion" spam). */
+static void test_signal_callbacks_log_no_criticals(void)
+{
+    GtkTextBuffer *buffer = gtk_text_buffer_new(NULL);
+    gtk_text_buffer_set_text(buffer, "one\ntwo\nthree\n", -1);
+    GtkWidget *view = gtk_text_view_new_with_buffer(buffer);
+    g_object_ref_sink(view);
+    GtkWidget *mm = devedit_minimap_new(GTK_TEXT_VIEW(view));
+    g_object_ref_sink(mm);
+
+    GLogFunc old_handler = g_log_set_default_handler(count_critical, NULL);
+    critical_count = 0;
+
+    GtkTextIter iter;
+    for (gint line = 0; line < 3; line++) {
+        gtk_text_buffer_get_iter_at_line(buffer, &iter, line);
+        gtk_text_buffer_place_cursor(buffer, &iter);
+    }
+    gtk_text_buffer_insert_at_cursor(buffer, "x", -1);
+    GtkAdjustment *vadj = gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(view));
+    if (vadj != NULL) gtk_adjustment_set_value(vadj, 1.0);
+
+    g_log_set_default_handler(old_handler, NULL);
+    CHECK(critical_count == 0, "minimap signal callbacks log no criticals");
+
+    gtk_widget_destroy(mm);
+    g_object_unref(mm);
+    gtk_widget_destroy(view);
+    g_object_unref(view);
+    g_object_unref(buffer);
+}
+
 int main(int argc, char **argv)
 {
     if (!gtk_init_check(&argc, &argv)) return 77;
@@ -189,6 +234,7 @@ int main(int argc, char **argv)
     test_draw_offscreen();
     test_cursor_marker_survives_sampling();
     test_weak_view_lifetime();
+    test_signal_callbacks_log_no_criticals();
     if (failures == 0) g_print("minimap: all tests passed\n");
     return failures == 0 ? 0 : 1;
 }

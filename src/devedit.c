@@ -2321,11 +2321,11 @@ static gboolean on_view_key_press_block(GtkWidget *view, GdkEventKey *ev,
     return FALSE;
 }
 
-static void on_draw_block_selection(GtkWidget *widget, cairo_t *cr,
-                                    gpointer data)
+static gboolean on_draw_block_selection(GtkWidget *widget, cairo_t *cr,
+                                        gpointer data)
 {
     Doc *d = data;
-    if (!d->block_active) return;
+    if (!d->block_active) return FALSE;
     GtkTextView *view = GTK_TEXT_VIEW(widget);
     GtkTextBuffer *buffer = gtk_text_view_get_buffer(view);
     gint top, bottom;
@@ -2345,10 +2345,10 @@ static void on_draw_block_selection(GtkWidget *widget, cairo_t *cr,
     gint vbottom_line = gtk_text_iter_get_line(&vbottom);
     if (top < vtop_line) top = vtop_line;
     if (bottom > vbottom_line) bottom = vbottom_line;
-    if (bottom < top) return;
+    if (bottom < top) return FALSE;
 
     GdkRGBA color;
-    if (!gdk_rgba_parse(&color, cur_theme()->accent)) return;
+    if (!gdk_rgba_parse(&color, cur_theme()->accent)) return FALSE;
     cairo_set_source_rgba(cr, color.red, color.green, color.blue, 0.28);
     for (gint line = top; line <= bottom; line++) {
         guint len = rect_line_length(buffer, line);
@@ -2376,6 +2376,7 @@ static void on_draw_block_selection(GtkWidget *widget, cairo_t *cr,
             cairo_fill(cr);
         }
     }
+    return FALSE;
 }
 
 /* ------------------------ multi-cursor editing ------------------------ */
@@ -2470,11 +2471,11 @@ static gboolean on_view_key_press_multicur(GtkWidget *view, GdkEventKey *ev,
     return FALSE;
 }
 
-static void on_draw_multicur(GtkWidget *widget, cairo_t *cr, gpointer data)
+static gboolean on_draw_multicur(GtkWidget *widget, cairo_t *cr, gpointer data)
 {
     Doc *d = data;
     guint n = multicur_count(d->multicur);
-    if (n == 0) return;
+    if (n == 0) return FALSE;
     GtkTextView *view = GTK_TEXT_VIEW(widget);
     GtkTextBuffer *buffer = gtk_text_view_get_buffer(view);
 
@@ -2489,7 +2490,7 @@ static void on_draw_multicur(GtkWidget *widget, cairo_t *cr, gpointer data)
     gint vbottom_line = gtk_text_iter_get_line(&vbottom);
 
     GdkRGBA color;
-    if (!gdk_rgba_parse(&color, cur_theme()->accent)) return;
+    if (!gdk_rgba_parse(&color, cur_theme()->accent)) return FALSE;
     cairo_set_source_rgba(cr, color.red, color.green, color.blue, 0.9);
     for (guint i = 0; i < n; i++) {
         GtkTextMark *mark = multicur_mark_at(d->multicur, i);
@@ -2508,6 +2509,7 @@ static void on_draw_multicur(GtkWidget *widget, cairo_t *cr, gpointer data)
         cairo_rectangle(cr, x, wy, 2, h);
         cairo_fill(cr);
     }
+    return FALSE;
 }
 
 /* --------------------------- sticky scroll --------------------------- */
@@ -2517,10 +2519,10 @@ static void on_draw_multicur(GtkWidget *widget, cairo_t *cr, gpointer data)
 
 #define STICKY_LOOKBACK 200u
 
-static void on_draw_sticky(GtkWidget *widget, cairo_t *cr, gpointer data)
+static gboolean on_draw_sticky(GtkWidget *widget, cairo_t *cr, gpointer data)
 {
     Doc *d = data;
-    if (d == NULL || d->buffer == NULL) return;
+    if (d == NULL || d->buffer == NULL) return FALSE;
     GtkTextView *view = GTK_TEXT_VIEW(widget);
     GtkTextBuffer *buffer = gtk_text_view_get_buffer(view);
 
@@ -2530,12 +2532,12 @@ static void on_draw_sticky(GtkWidget *widget, cairo_t *cr, gpointer data)
     gint dummy = 0;
     gtk_text_view_get_line_at_y(view, &first, visible.y, &dummy);
     gint first_line = gtk_text_iter_get_line(&first);
-    if (first_line <= 0) return;
+    if (first_line <= 0) return FALSE;
 
     guint tab_width = d->indent_width > 0 ? d->indent_width : prefs.tab_width;
     gint header = sticky_header_line(buffer, first_line, tab_width,
                                      STICKY_LOOKBACK);
-    if (header < 0 || header >= first_line) return;
+    if (header < 0 || header >= first_line) return FALSE;
 
     GtkTextIter hs, he;
     gtk_text_buffer_get_iter_at_line(buffer, &hs, header);
@@ -2544,13 +2546,13 @@ static void on_draw_sticky(GtkWidget *widget, cairo_t *cr, gpointer data)
         if (!gtk_text_iter_forward_char(&he)) break;
     }
     g_autofree gchar *text = gtk_text_buffer_get_text(buffer, &hs, &he, TRUE);
-    if (text == NULL || *text == 0) return;
+    if (text == NULL || *text == 0) return FALSE;
 
     GdkRGBA bg, border, accent;
     const ThemeDef *t = cur_theme();
     if (!gdk_rgba_parse(&bg, t->bg) || !gdk_rgba_parse(&border, t->border) ||
         !gdk_rgba_parse(&accent, t->accent))
-        return;
+        return FALSE;
 
     gint hy = 0, hh = 0;
     gtk_text_view_get_line_yrange(view, &hs, &hy, &hh);
@@ -2561,7 +2563,7 @@ static void on_draw_sticky(GtkWidget *widget, cairo_t *cr, gpointer data)
     GtkAllocation alloc;
     gtk_widget_get_allocation(widget, &alloc);
     gint y = top_y < 0 ? 0 : top_y;
-    if (y + hh > alloc.height) return;
+    if (y + hh > alloc.height) return FALSE;
 
     cairo_save(cr);
     cairo_set_source_rgba(cr, bg.red, bg.green, bg.blue, 1.0);
@@ -2588,6 +2590,7 @@ static void on_draw_sticky(GtkWidget *widget, cairo_t *cr, gpointer data)
         g_object_unref(layout);
     }
     cairo_restore(cr);
+    return FALSE;
 }
 
 static Doc *doc_new(const char *path, const char *label)
@@ -3050,9 +3053,10 @@ static void rainbow_ensure_tags(GtkTextBuffer *buffer)
         g_autofree gchar *name = g_strdup_printf("rainbow-%u", i);
         if (gtk_text_tag_table_lookup(table, name) != NULL) continue;
         GtkTextTag *tag = gtk_text_tag_new(name);
+        gtk_text_tag_set_priority(tag, 100);
         GdkRGBA c;
         if (gdk_rgba_parse(&c, rainbow_color_at(t, i)))
-            g_object_set(tag, "foreground-gdk", &c, "priority", 100, NULL);
+            g_object_set(tag, "foreground-gdk", &c, NULL);
         gtk_text_tag_table_add(table, tag);
         g_object_unref(tag);
     }

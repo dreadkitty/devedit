@@ -46,10 +46,32 @@ static void minimap_free(Minimap *mm)
     g_free(mm);
 }
 
-static void minimap_invalidate(gpointer instance, gpointer data)
+static void minimap_queue(GtkWidget *area)
 {
-    (void)instance;
-    gtk_widget_queue_draw(GTK_WIDGET(data));
+    gtk_widget_queue_draw(area);
+}
+
+/* Each callback matches its signal's exact parameter list: GTK passes
+ * user_data last, so a callback with fewer parameters than the signal
+ * would bind user_data to the wrong argument. */
+static void minimap_on_buffer_changed(GtkTextBuffer *buffer, gpointer data)
+{
+    (void)buffer;
+    minimap_queue(GTK_WIDGET(data));
+}
+
+static void minimap_on_mark_set(GtkTextBuffer *buffer,
+                                const GtkTextIter *location,
+                                GtkTextMark *mark, gpointer data)
+{
+    (void)buffer; (void)location; (void)mark;
+    minimap_queue(GTK_WIDGET(data));
+}
+
+static void minimap_on_vadjustment(GtkAdjustment *adj, gpointer data)
+{
+    (void)adj;
+    minimap_queue(GTK_WIDGET(data));
 }
 
 /* Approximate line width from a bounded prefix. Whitespace-only prefixes
@@ -248,13 +270,13 @@ GtkWidget *devedit_minimap_new(GtkTextView *view)
 
     GtkTextBuffer *buffer = gtk_text_view_get_buffer(view);
     g_signal_connect_object(buffer, "changed",
-                            G_CALLBACK(minimap_invalidate), area, 0);
+                            G_CALLBACK(minimap_on_buffer_changed), area, 0);
     g_signal_connect_object(buffer, "mark-set",
-                            G_CALLBACK(minimap_invalidate), area, 0);
+                            G_CALLBACK(minimap_on_mark_set), area, 0);
     GtkAdjustment *vadj = gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(view));
     if (vadj != NULL)
         g_signal_connect_object(vadj, "value-changed",
-                                G_CALLBACK(minimap_invalidate), area, 0);
+                                G_CALLBACK(minimap_on_vadjustment), area, 0);
     g_signal_connect(area, "draw", G_CALLBACK(minimap_on_draw), mm);
     g_signal_connect(area, "button-press-event",
                      G_CALLBACK(minimap_on_button_press), mm);
