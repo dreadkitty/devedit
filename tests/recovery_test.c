@@ -5,6 +5,9 @@
 #include <gtk/gtk.h>
 
 #include <string.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/stat.h>
 
 #include <glib/gstdio.h>
 
@@ -50,8 +53,14 @@ static void test_scan(void)
     CHECK(recovery_write("/tmp/one.txt", "first\n", &error), "write one");
     CHECK(recovery_write("/tmp/two.txt", "second\n", &error), "write two");
 
+    /* Recovery scans must ignore symlinks, even when they target a valid
+     * snapshot inside the recovery directory. */
+    g_autofree gchar *one_path = recovery_file_path("/tmp/one.txt");
+    g_autofree gchar *link_path = g_build_filename(recovery_dir(), "linked.rec", NULL);
+    CHECK(symlink(one_path, link_path) == 0, "create recovery symlink");
+
     GList *entries = recovery_scan(&error);
-    CHECK(g_list_length(entries) == 2, "scan finds both snapshots");
+    CHECK(g_list_length(entries) == 2, "scan finds snapshots but skips symlinks");
     gboolean found_one = FALSE, found_two = FALSE;
     for (GList *l = entries; l != NULL; l = l->next) {
         RecoveryEntry *e = l->data;
@@ -67,6 +76,7 @@ static void test_scan(void)
     CHECK(g_list_length(entries) == 1, "scan after removal");
     recovery_entries_free(entries);
     CHECK(recovery_remove("/tmp/two.txt", &error), "cleanup two");
+    g_unlink(link_path);
     g_clear_error(&error);
 }
 
@@ -124,6 +134,43 @@ static void test_malformed_skipped(void)
     g_unlink(bad);
 }
 
+
+static void test_read_rejects_unsafe_files(void)
+{
+    GError *error = NULL;
+    CHECK(recovery_write("/tmp/safe-read.txt", "snapshot\\n", &error),
+          "write source snapshot");
+    g_autofree gchar *source = recovery_file_path("/tmp/safe-read.txt");
+    g_autofree gchar *link = g_build_filename(recovery_dir(), "linked-read.rec", NULL);
+    CHECK(symlink(source, link) == 0, "create read symlink");
+    gchar *doc_path = NULL, *text = NULL;
+    CHECK(!recovery_read(link, &doc_path, &text, &error),
+          "reader refuses symlink snapshots");
+    g_clear_error(&error);
+    g_free(doc_path);
+    g_free(text);
+
+    g_autofree gchar *large = g_build_filename(recovery_dir(), "large.rec", NULL);
+    int fd = g_open(large, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    CHECK(fd >= 0, "create oversized snapshot");
+    if (fd >= 0) {
+        CHECK(ftruncate(fd, (off_t)(50u * 1024u * 1024u + 4097u)) == 0,
+              "extend oversized snapshot");
+        close(fd);
+        doc_path = NULL;
+        text = NULL;
+        CHECK(!recovery_read(large, &doc_path, &text, &error),
+              "reader rejects oversized snapshots before allocation");
+        g_clear_error(&error);
+        g_free(doc_path);
+        g_free(text);
+    }
+    g_unlink(link);
+    g_unlink(large);
+    CHECK(recovery_remove("/tmp/safe-read.txt", &error), "remove source snapshot");
+    g_clear_error(&error);
+}
+
 int main(int argc, char **argv)
 {
     (void)argc;
@@ -142,6 +189,7 @@ int main(int argc, char **argv)
     test_scan();
     test_untitled();
     test_malformed_skipped();
+    test_read_rejects_unsafe_files();
 
     if (failures == 0) g_print("recovery: all tests passed\n");
     return failures == 0 ? 0 : 1;
