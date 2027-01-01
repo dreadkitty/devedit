@@ -46,6 +46,8 @@
 #include "rainbow.h"
 #include "fuzzy.h"
 #include "mru.h"
+#include "dialogs.h"
+#include "shortcuts.h"
 #include "config.h"
 
 #define DEVEDIT_MAX_FILE_SIZE ((gsize)50u * 1024u * 1024u)
@@ -70,8 +72,6 @@ enum {
 };
 enum { ENC_UTF8 = 0, ENC_UTF16LE, ENC_UTF16BE };
 enum { NL_LF = 0, NL_CRLF, NL_CR };
-#define RESP_SAVE    1
-#define RESP_DISCARD 2
 
 static GQuark devedit_error_quark(void)
 {
@@ -1869,9 +1869,6 @@ static void detach_doc(Doc *d);
 static void start_save(Doc *d, const char *target, gboolean is_as,
                        SaveDoneCb cb, gpointer cb_data);
 static gchar *save_as_choose(Doc *d);
-static void show_error_dialog(const char *primary, const char *secondary);
-static gboolean confirm_dialog(const char *primary, const char *secondary,
-                               const char *accept_label);
 static void open_file_flow(const char *raw, gint line);
 static void apply_view_prefs(Doc *d);
 static void apply_theme(void);
@@ -1897,7 +1894,6 @@ static void cmd_toggle_comment(Doc *d);
 static void cmd_goto_line(void);
 static void cmd_reopen_closed(void);
 static void cmd_reload(void);
-static void show_shortcuts(void);
 static void cmd_palette_open(void);
 static void cmd_cycle_theme(void);
 static void cmd_qopen(void);
@@ -3315,47 +3311,6 @@ static void apply_jump(Doc *d)
     d->jump_line = 0;
 }
 
-/* ------------------------------ dialogs ---------------------------- */
-
-static void show_error_dialog(const char *primary, const char *secondary)
-{
-    GtkWidget *dlg = gtk_message_dialog_new(GTK_WINDOW(app.window),
-        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-        GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, "%s", primary);
-    g_object_set(dlg, "secondary-text", secondary, NULL);
-    gtk_dialog_run(GTK_DIALOG(dlg));
-    gtk_widget_destroy(dlg);
-}
-
-static gboolean confirm_dialog(const char *primary, const char *secondary,
-                               const char *accept_label)
-{
-    GtkWidget *dlg = gtk_message_dialog_new(GTK_WINDOW(app.window),
-        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-        GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE, "%s", primary);
-    g_object_set(dlg, "secondary-text", secondary, NULL);
-    gtk_dialog_add_button(GTK_DIALOG(dlg), "_Cancel", GTK_RESPONSE_CANCEL);
-    gtk_dialog_add_button(GTK_DIALOG(dlg), accept_label, GTK_RESPONSE_ACCEPT);
-    gint r = gtk_dialog_run(GTK_DIALOG(dlg));
-    gtk_widget_destroy(dlg);
-    return r == GTK_RESPONSE_ACCEPT;
-}
-
-static gint save_confirm_dialog(const char *primary, const char *secondary)
-{
-    GtkWidget *dlg = gtk_message_dialog_new(GTK_WINDOW(app.window),
-        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-        GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "%s", primary);
-    g_object_set(dlg, "secondary-text", secondary, NULL);
-    gtk_dialog_add_button(GTK_DIALOG(dlg), "_Cancel", GTK_RESPONSE_CANCEL);
-    gtk_dialog_add_button(GTK_DIALOG(dlg), "_Discard", RESP_DISCARD);
-    gtk_dialog_add_button(GTK_DIALOG(dlg), "_Save", RESP_SAVE);
-    gtk_dialog_set_default_response(GTK_DIALOG(dlg), RESP_SAVE);
-    gint r = gtk_dialog_run(GTK_DIALOG(dlg));
-    gtk_widget_destroy(dlg);
-    return r;
-}
-
 /* ------------------------------ load flow -------------------------- */
 
 typedef struct {
@@ -3675,7 +3630,7 @@ static void load_done_cb(GObject *source, GAsyncResult *result, gpointer data)
         } else if (!g_error_matches(err, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
             g_autofree gchar *sec = g_strdup_printf("%s\n%s", d->label, err->message);
             gboolean recovered = recovery_restore_as_untitled(d);
-            show_error_dialog(recovered ? "Original file could not be reopened" :
+            dev_show_error_dialog(GTK_WINDOW(app.window), recovered ? "Original file could not be reopened" :
                                          "Could not load file", sec);
             detach_doc(d);
         }
@@ -3701,7 +3656,7 @@ static void load_stage1_cb(GObject *source, GAsyncResult *result, gpointer data)
             if (!g_error_matches(err, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
                 g_autofree gchar *sec = g_strdup_printf("%s\n%s", d->label, err->message);
                 gboolean recovered = recovery_restore_as_untitled(d);
-                show_error_dialog(recovered ? "Original file could not be reopened" :
+                dev_show_error_dialog(GTK_WINDOW(app.window), recovered ? "Original file could not be reopened" :
                                              "Could not open file", sec);
             }
             detach_doc(d);
@@ -3765,7 +3720,7 @@ static void open_file_flow(const char *raw, gint line)
     g_autoptr(GError) err = NULL;
     g_autofree gchar *real = resolve_path(raw, &err);
     if (real == NULL) {
-        show_error_dialog("Could not open file",
+        dev_show_error_dialog(GTK_WINDOW(app.window), "Could not open file",
             err != NULL ? err->message : "Unknown error");
         return;
     }
@@ -3883,18 +3838,18 @@ static void save_done_cb(GObject *source, GAsyncResult *result, gpointer data)
                 g_autofree gchar *sec = g_strdup_printf(
                     "%s\nAnother program changed this file since it was opened or saved. "
                     "Overwrite it?", d->save_target);
-                retry = confirm_dialog("File changed on disk", sec, "_Overwrite");
+                retry = dev_confirm_dialog(GTK_WINDOW(app.window), "File changed on disk", sec, "_Overwrite");
                 if (retry) d->force_mtime_once = TRUE;
             } else if (g_error_matches(err, DEVEDIT_ERROR, DEV_ERR_HARDLINK)) {
                 g_autofree gchar *sec = g_strdup_printf(
                     "%s\nThis file has multiple hard links. Saving atomically detaches this "
                     "name from the shared inode; the other links keep the old content. "
                     "Continue?", d->save_target);
-                retry = confirm_dialog("Multiple hard links", sec, "_Save anyway");
+                retry = dev_confirm_dialog(GTK_WINDOW(app.window), "Multiple hard links", sec, "_Save anyway");
                 if (retry) d->allow_hardlink_once = TRUE;
             } else {
                 g_autofree gchar *sec = g_strdup_printf("%s\n%s", d->save_target, err->message);
-                show_error_dialog("Could not save file", sec);
+                dev_show_error_dialog(GTK_WINDOW(app.window), "Could not save file", sec);
             }
             if (retry && !d->detached) {
                 g_autofree gchar *target = g_strdup(d->save_target);
@@ -4007,7 +3962,7 @@ static gchar *save_as_choose(Doc *d)
     g_autoptr(GError) err = NULL;
     gchar *real = resolve_path(raw, &err);
     if (real == NULL) {
-        show_error_dialog("Could not resolve save target",
+        dev_show_error_dialog(GTK_WINDOW(app.window), "Could not resolve save target",
             err != NULL ? err->message : "Unknown error");
         return NULL;
     }
@@ -4015,7 +3970,7 @@ static gchar *save_as_choose(Doc *d)
     Doc *pending = find_doc_by_save_target(real);
     if ((other != NULL && other != d) || (pending != NULL && pending != d)) {
         g_free(real);
-        show_error_dialog("File already open or being saved",
+        dev_show_error_dialog(GTK_WINDOW(app.window), "File already open or being saved",
             "That file is already open or is the destination of another save. "
             "Saving it twice could lose data.");
         return NULL;
@@ -4078,14 +4033,14 @@ static void close_request(Doc *d)
         g_autofree gchar *sec = g_strdup_printf(
             "A save is still running for \u201C%s\u201D. Cancel it and discard changes?",
             d->label);
-        if (confirm_dialog("Save in progress", sec, "_Discard and close"))
+        if (dev_confirm_dialog(GTK_WINDOW(app.window), "Save in progress", sec, "_Discard and close"))
             detach_doc(d);
         return;
     }
     if (d->io_busy) { detach_doc(d); return; }
     if (!doc_needs_confirm(d)) { detach_doc(d); return; }
     g_autofree gchar *sec = g_strdup_printf("\u201C%s\u201D has unsaved changes.", d->label);
-    gint r = save_confirm_dialog("Save changes before closing?", sec);
+    gint r = dev_save_confirm_dialog(GTK_WINDOW(app.window), "Save changes before closing?", sec);
     if (r == RESP_DISCARD) { detach_doc(d); return; }
     if (r != RESP_SAVE) return;
     if (d->path != NULL) {
@@ -4308,7 +4263,7 @@ static void quit_step(QuitCtx *ctx)
             continue;
         }
         g_autofree gchar *sec = g_strdup_printf("\u201C%s\u201D has unsaved changes.", d->label);
-        gint r = save_confirm_dialog("Save changes before quitting?", sec);
+        gint r = dev_save_confirm_dialog(GTK_WINDOW(app.window), "Save changes before quitting?", sec);
         if (r == RESP_DISCARD) {
             quit_remember(ctx, d);
             doc_unref(d);
@@ -4360,7 +4315,7 @@ static void quit_request(void)
 {
     if (app.quitting) return;
     if (app.save_all_active) {
-        show_error_dialog("Save All in progress", "Wait for Save All to finish before quitting.");
+        dev_show_error_dialog(GTK_WINDOW(app.window), "Save All in progress", "Wait for Save All to finish before quitting.");
         return;
     }
     gint n = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook));
@@ -4368,7 +4323,7 @@ static void quit_request(void)
         GtkWidget *page = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app.notebook), i);
         Doc *d = g_object_get_data(G_OBJECT(page), "devedit-doc");
         if (d != NULL && d->io_busy) {
-            show_error_dialog("File operation in progress", "Wait for file operations to finish before quitting.");
+            dev_show_error_dialog(GTK_WINDOW(app.window), "File operation in progress", "Wait for file operations to finish before quitting.");
             return;
         }
     }
@@ -4793,7 +4748,7 @@ static void save_all_step(SaveAllCtx *ctx)
             continue;
         }
         if (d->io_busy) {
-            show_error_dialog("File operation in progress",
+            dev_show_error_dialog(GTK_WINDOW(app.window), "File operation in progress",
                               "Wait for the operation to finish, then run Save All again.");
             doc_unref(d);
             save_all_free(ctx);
@@ -5052,7 +5007,7 @@ static void reload_done(GObject *source, GAsyncResult *result, gpointer data)
             gtk_text_buffer_place_cursor(buffer, &cursor);
             gtk_text_buffer_set_modified(buffer, FALSE);
         } else if (error != NULL && !g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
-            show_error_dialog("Could not reload file", error->message);
+            dev_show_error_dialog(GTK_WINDOW(app.window), "Could not reload file", error->message);
         }
         update_tab_label(d);
         refresh_ui();
@@ -5067,7 +5022,7 @@ static void cmd_reload(void)
     if (gtk_text_buffer_get_modified(GTK_TEXT_BUFFER(d->buffer))) {
         g_autofree gchar *sec = g_strdup_printf(
             "\u201C%s\u201D has unsaved changes that reload will discard.", d->label);
-        if (!confirm_dialog("Reload from disk?", sec, "_Reload")) return;
+        if (!dev_confirm_dialog(GTK_WINDOW(app.window), "Reload from disk?", sec, "_Reload")) return;
     }
     if (app.split_doc == d) close_split();
     d->io_busy = TRUE;
@@ -5341,7 +5296,7 @@ static void cmd_show_bookmarks(Doc *d)
     dev_bookmarks_lines(d->bookmarks, lines);
     if (lines->len == 0) {
         g_array_free(lines, TRUE);
-        show_error_dialog("No Bookmarks", "Toggle a bookmark with F2 first.");
+        dev_show_error_dialog(GTK_WINDOW(app.window), "No Bookmarks", "Toggle a bookmark with F2 first.");
         return;
     }
     GtkWidget *dlg = gtk_dialog_new_with_buttons("Bookmarks", GTK_WINDOW(app.window),
@@ -5445,7 +5400,7 @@ static void cmd_toggle_comment(Doc *d)
     const gchar *marker = lang ?
         gtk_source_language_get_metadata(lang, "line-comment-start") : NULL;
     if (marker == NULL || *marker == 0) {
-        show_error_dialog("No comment marker",
+        dev_show_error_dialog(GTK_WINDOW(app.window), "No comment marker",
             "This language defines no line comment. Save the file with a "
             "recognized extension so its type can be detected.");
         return;
@@ -6096,85 +6051,6 @@ static void on_replace_all_clicked(GtkWidget *w, gpointer data)
 static void on_search_toggle(GtkToggleButton *b, gpointer data)
 { (void)b; (void)data; search_apply_settings(); }
 
-/* --------------------------- shortcuts overlay --------------------- */
-
-static void show_shortcuts(void)
-{
-    static const char *const rows[][2] = {
-        { "Ctrl+N", "New file" },
-        { "Ctrl+O", "Open file" },
-        { "Ctrl+P", "Quick open file" },
-        { "Ctrl+B", "Toggle sidebar" },
-        { "Ctrl+Shift+drag", "Rectangular selection (Ctrl+C/V block-wise)" },
-        { "Ctrl+click", "Add/remove cursor (multi-cursor)" },
-        { "Ctrl+Shift+E", "Focus Explorer" },
-        { "Ctrl+Shift+F", "Search workspace" },
-        { "Ctrl+\\", "Toggle split view" },
-        { "Ctrl+S", "Save" },
-        { "Ctrl+Shift+S", "Save as" },
-        { "Ctrl+Alt+S", "Save all" },
-        { "Ctrl+Shift+T", "Reopen closed tab" },
-        { "Ctrl+W", "Close tab" },
-        { "Ctrl+Q", "Quit" },
-        { "Ctrl+Z / Ctrl+Y", "Undo / Redo" },
-        { "Ctrl+A", "Select all" },
-        { "Ctrl+F", "Find" },
-        { "Ctrl+H", "Find and replace" },
-        { "F3 / Shift+F3", "Find next / previous" },
-        { "Ctrl+F2", "Highlight word at cursor" },
-        { "Ctrl+G", "Go to line" },
-        { "Ctrl+D", "Duplicate line" },
-        { "Ctrl+Shift+K", "Delete line" },
-        { "Ctrl+K", "Kill line to end" },
-        { "Ctrl+J", "Join lines" },
-        { "Ctrl+Space", "Word completion" },
-        { "Ctrl+Delete / Ctrl+Backspace", "Delete word forward / backward" },
-        { "Ctrl+Left / Ctrl+Right", "Move by word" },
-        { "Ctrl+Enter / Ctrl+Shift+Enter", "Insert line below / above" },
-        { "Alt+Up / Alt+Down", "Move line" },
-        { "Ctrl+/", "Toggle comment" },
-        { "Ctrl+Shift+M", "Toggle minimap" },
-        { "Ctrl+Shift+P", "Command palette" },
-        { "Ctrl+Alt+T", "Cycle theme" },
-        { "Ctrl+Tab / Ctrl+Shift+Tab", "Next / previous tab" },
-        { "Ctrl+PageUp / Ctrl+PageDown", "Previous / next tab" },
-        { "Ctrl++ / Ctrl+- / Ctrl+0", "Zoom in / out / reset" },
-        { "Ctrl+Scroll", "Zoom in / out" },
-        { "F2", "Toggle bookmark" },
-        { "F5", "Reload from disk" },
-        { "F11", "Toggle fullscreen" },
-        { "F1", "This help" },
-    };
-    GtkWidget *dlg = gtk_dialog_new_with_buttons("Keyboard Shortcuts",
-        GTK_WINDOW(app.window),
-        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-        "_Close", GTK_RESPONSE_CLOSE, NULL);
-    gtk_window_set_default_size(GTK_WINDOW(dlg), 440, 560);
-    GtkWidget *grid = gtk_grid_new();
-    gtk_grid_set_row_spacing(GTK_GRID(grid), 6);
-    gtk_grid_set_column_spacing(GTK_GRID(grid), 18);
-    gtk_widget_set_margin_start(grid, 16);
-    gtk_widget_set_margin_end(grid, 16);
-    gtk_widget_set_margin_top(grid, 16);
-    gtk_widget_set_margin_bottom(grid, 16);
-    for (gsize i = 0; i < G_N_ELEMENTS(rows); i++) {
-        GtkWidget *k = gtk_label_new(rows[i][0]);
-        gtk_style_context_add_class(gtk_widget_get_style_context(k), "accel");
-        gtk_label_set_xalign(GTK_LABEL(k), 0.0);
-        GtkWidget *v = gtk_label_new(rows[i][1]);
-        gtk_label_set_xalign(GTK_LABEL(v), 0.0);
-        gtk_grid_attach(GTK_GRID(grid), k, 0, (gint)i, 1, 1);
-        gtk_grid_attach(GTK_GRID(grid), v, 1, (gint)i, 1, 1);
-    }
-    GtkWidget *scroller = gtk_scrolled_window_new(NULL, NULL);
-    gtk_container_add(GTK_CONTAINER(scroller), grid);
-    gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dlg))),
-                       scroller, TRUE, TRUE, 0);
-    gtk_widget_show_all(dlg);
-    gtk_dialog_run(GTK_DIALOG(dlg));
-    gtk_widget_destroy(dlg);
-}
-
 /* --------------------------- command palette ----------------------- */
 
 typedef struct {
@@ -6242,7 +6118,7 @@ static void p_replace(void)    { search_show(TRUE); }
 static void p_zoom_in(void)    { zoom_by(1); }
 static void p_zoom_out(void)   { zoom_by(-1); }
 static void p_zoom_rst(void)   { prefs.font_delta = 0; rebuild_font_css(); prefs_save(); }
-static void p_shortcuts(void)  { show_shortcuts(); }
+static void p_shortcuts(void)  { dev_show_shortcuts(GTK_WINDOW(app.window)); }
 static void p_theme_cycle(void){ cmd_cycle_theme(); }
 static void p_open_folder(void) { on_open_folder(NULL, NULL); }
 static void p_refresh_workspace(void) { on_refresh_workspace(NULL, NULL); }
@@ -6585,7 +6461,7 @@ static void recent_populate_menu(GtkWidget *menu)
 static void cb_reload(GtkWidget *w, gpointer d)     { (void)w; (void)d; cmd_reload(); }
 static void cb_reopen(GtkWidget *w, gpointer d)     { (void)w; (void)d; cmd_reopen_closed(); }
 static void cb_goto(GtkWidget *w, gpointer d)       { (void)w; (void)d; cmd_goto_line(); }
-static void cb_shortcuts(GtkWidget *w, gpointer d)  { (void)w; (void)d; show_shortcuts(); }
+static void cb_shortcuts(GtkWidget *w, gpointer d)  { (void)w; (void)d; dev_show_shortcuts(GTK_WINDOW(app.window)); }
 static void cb_palette(GtkWidget *w, gpointer d)    { (void)w; (void)d; cmd_palette_open(); }
 static void cb_theme_cycle(GtkWidget *w, gpointer d){ (void)w; (void)d; cmd_cycle_theme(); }
 static void cb_qopen(GtkWidget *w, gpointer d)      { (void)w; (void)d; cmd_qopen(); }
