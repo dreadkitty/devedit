@@ -72,6 +72,27 @@ static void test_strings_skipped(void)
     g_array_unref(a);
 }
 
+static void test_comments_skipped(void)
+{
+    GArray *a = rainbow_scan("// (ignored)\n(x)", -1);
+    CHECK(a->len == 2, "line-comment brackets are ignored");
+    check_bracket(a, 0, 13, 0, '(', "bracket after line comment");
+    check_bracket(a, 1, 15, 0, ')', "close after line comment");
+    g_array_unref(a);
+
+    a = rainbow_scan("/* (ignored) */ [x]", -1);
+    CHECK(a->len == 2, "block-comment brackets are ignored");
+    check_bracket(a, 0, 16, 0, '[', "bracket after block comment");
+    check_bracket(a, 1, 18, 0, ']', "close after block comment");
+    g_array_unref(a);
+
+    a = rainbow_scan("\"// not a comment (x)\" {}", -1);
+    CHECK(a->len == 2, "comment markers inside strings are ignored");
+    check_bracket(a, 0, 23, 0, '{', "brace after string");
+    check_bracket(a, 1, 24, 0, '}', "closing brace after string");
+    g_array_unref(a);
+}
+
 static void test_unbalanced(void)
 {
     GArray *a = rainbow_scan("(()", -1);
@@ -113,6 +134,7 @@ int main(int argc, char **argv)
     test_nested();
     test_offsets_and_text();
     test_strings_skipped();
+    test_comments_skipped();
     test_unbalanced();
     test_multibyte();
     test_empty();
