@@ -3457,11 +3457,11 @@ static gboolean recovery_restore_as_untitled(Doc *d)
     if (pending == NULL) return FALSE;
 
     g_autofree gchar *text = g_strdup(pending);
-    g_hash_table_remove(pending_recovery, d->path);
-    recovery_clear_snapshot(d);
     new_untitled();
     Doc *restored = current_doc();
     if (restored == NULL || restored->buffer == NULL) return FALSE;
+    g_hash_table_remove(pending_recovery, d->path);
+    recovery_clear_snapshot(d);
     recovery_apply_text(restored, text);
     show_transient_message("Original file unavailable; recovered changes in a new tab");
     return TRUE;
