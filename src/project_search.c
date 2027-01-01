@@ -501,13 +501,20 @@ static gboolean replace_file_with_regex(const gchar *path, GRegex *regex,
     if (ok && (st.st_uid != geteuid() || st.st_gid != getegid()) &&
         fchown(tmpfd, st.st_uid, st.st_gid) != 0) {
         gint saved_errno = errno;
-        close(tmpfd);
-        g_unlink(tmpl);
-        if (error != NULL)
-            g_set_error(error, G_IO_ERROR, g_io_error_from_errno(saved_errno),
-                        "Cannot preserve ownership of %s: %s",
-                        path, g_strerror(saved_errno));
-        return FALSE;
+        struct stat temp_st = {0};
+        /* A setgid parent directory can make the temporary file inherit the
+         * target's non-primary group already. EPERM is harmless only when
+         * the temporary file has the exact original ownership. */
+        if (saved_errno != EPERM || fstat(tmpfd, &temp_st) != 0 ||
+            temp_st.st_uid != st.st_uid || temp_st.st_gid != st.st_gid) {
+            close(tmpfd);
+            g_unlink(tmpl);
+            if (error != NULL)
+                g_set_error(error, G_IO_ERROR, g_io_error_from_errno(saved_errno),
+                            "Cannot preserve ownership of %s: %s",
+                            path, g_strerror(saved_errno));
+            return FALSE;
+        }
     }
     if (ok && fchmod(tmpfd, st.st_mode & 07777) != 0) ok = FALSE;
     if (ok && fsync(tmpfd) != 0) ok = FALSE;
