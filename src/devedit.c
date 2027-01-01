@@ -7166,6 +7166,24 @@ static gint run_smoke_test(void)
                         control)), search_controls[i].name) == 0,
                     "search bar control has a descriptive accessible name");
     }
+    const struct { const gchar *tooltip; const gchar *name; } workspace_search_controls[] = {
+        { "Search file names and contents in the open workspace", "Search workspace files" },
+        { "Text to insert for each match", "Replace with text" },
+        { "Replace all matches in workspace files (open documents are skipped)",
+          "Replace all matches in workspace files" },
+        { "Match case", "Match case" },
+        { "Regular expression", "Use regular expressions" },
+        { "Search the open workspace", "Search workspace" },
+        { "Select a result to open its file", "Workspace search results" }
+    };
+    for (guint i = 0; i < G_N_ELEMENTS(workspace_search_controls); i++) {
+        GtkWidget *control = find_widget_tooltip(
+            app.project_search, workspace_search_controls[i].tooltip);
+        SMOKE_CHECK(control != NULL &&
+                    g_strcmp0(atk_object_get_name(gtk_widget_get_accessible(
+                        control)), workspace_search_controls[i].name) == 0,
+                    "workspace search control has a descriptive accessible name");
+    }
     SMOKE_CHECK(app.save_btn != NULL, "save button exists");
     SMOKE_CHECK(app.pos_label != NULL && app.lang_label != NULL,
                 "status bar labels exist");
