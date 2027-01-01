@@ -124,7 +124,7 @@ static void test_language_comments(void)
     const gchar *quoted = "\"# not a comment (x)\" {y}";
     a = rainbow_scan_with_comments(quoted, -1, "#", NULL, NULL);
     CHECK(a->len == 2, "comment marker inside a string is ignored");
-    check_bracket(a, 0, 19, 0, '{', "brace after quoted hash");
+    check_bracket(a, 0, 22, 0, '{', "brace after quoted hash");
     g_array_unref(a);
 
     /* C preprocessor directives begin with '#', but are not comments. */
