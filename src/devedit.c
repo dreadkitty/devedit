@@ -1828,6 +1828,7 @@ typedef struct {
     GtkWidget *split_view;
     WorkspaceExplorer *explorer;
     GtkWidget *pos_label, *enc_label, *nl_label, *ins_label, *lang_label, *indent_label;
+    GtkWidget *ins_control;
     GtkWidget *warn_bar, *warn_label;
     GtkWidget *save_item, *save_as_item, *save_btn;
     GtkWidget *wrap_item, *white_item, *guides_item, *ln_item, *hl_item, *marg_item;
@@ -3024,6 +3025,10 @@ static void refresh_ui(void)
         gtk_widget_set_sensitive(app.save_item, FALSE);
         gtk_widget_set_sensitive(app.save_as_item, FALSE);
         gtk_widget_set_sensitive(app.save_btn, FALSE);
+        if (app.ins_control != NULL) {
+            gtk_widget_set_sensitive(app.ins_control, FALSE);
+            gtk_widget_set_tooltip_text(app.ins_control, "No active document");
+        }
         return;
     }
     if (d->breadcrumb != NULL) {
@@ -3043,9 +3048,16 @@ static void refresh_ui(void)
     g_autofree gchar *indent = d->indent_spaces
         ? g_strdup_printf("Spaces: %u", d->indent_width) : g_strdup_printf("Tab: %u", d->indent_width);
     gtk_label_set_text(GTK_LABEL(app.indent_label), indent);
+    gboolean can_edit = gtk_text_view_get_editable(GTK_TEXT_VIEW(d->view));
     gtk_label_set_text(GTK_LABEL(app.ins_label),
-        !gtk_text_view_get_editable(GTK_TEXT_VIEW(d->view)) ? "RO" :
+        !can_edit ? "RO" :
         (gtk_text_view_get_overwrite(GTK_TEXT_VIEW(d->view)) ? "OVR" : "INS"));
+    if (app.ins_control != NULL) {
+        gtk_widget_set_sensitive(app.ins_control, can_edit);
+        gtk_widget_set_tooltip_text(app.ins_control,
+            can_edit ? "Click to toggle insert/overwrite" :
+                       "Insert/overwrite mode is unavailable for a read-only document");
+    }
     GtkSourceLanguage *lang = gtk_source_buffer_get_language(d->buffer);
     gtk_label_set_text(GTK_LABEL(app.lang_label),
         lang != NULL ? gtk_source_language_get_name(lang) : "Plain Text");
@@ -6841,16 +6853,16 @@ static void build_ui(void)
     app.indent_label = gtk_label_new("");
     app.ins_label = gtk_label_new("");
     app.lang_label = gtk_label_new("");
-    GtkWidget *ins_ev = gtk_event_box_new();
-    gtk_event_box_set_visible_window(GTK_EVENT_BOX(ins_ev), TRUE);
-    devedit_appearance_add_class(ins_ev, "devedit-status-control");
-    gtk_container_add(GTK_CONTAINER(ins_ev), app.ins_label);
-    gtk_widget_set_tooltip_text(ins_ev, "Click to toggle insert/overwrite");
-    gtk_widget_set_can_focus(ins_ev, TRUE);
-    gtk_widget_set_focus_on_click(ins_ev, TRUE);
-    atk_object_set_name(gtk_widget_get_accessible(ins_ev), "Toggle insert or overwrite mode");
-    g_signal_connect(ins_ev, "button-press-event", G_CALLBACK(on_ins_clicked), NULL);
-    g_signal_connect(ins_ev, "key-press-event", G_CALLBACK(on_ins_key_press), NULL);
+    app.ins_control = gtk_event_box_new();
+    gtk_event_box_set_visible_window(GTK_EVENT_BOX(app.ins_control), TRUE);
+    devedit_appearance_add_class(app.ins_control, "devedit-status-control");
+    gtk_container_add(GTK_CONTAINER(app.ins_control), app.ins_label);
+    gtk_widget_set_tooltip_text(app.ins_control, "Click to toggle insert/overwrite");
+    gtk_widget_set_can_focus(app.ins_control, TRUE);
+    gtk_widget_set_focus_on_click(app.ins_control, TRUE);
+    atk_object_set_name(gtk_widget_get_accessible(app.ins_control), "Toggle insert or overwrite mode");
+    g_signal_connect(app.ins_control, "button-press-event", G_CALLBACK(on_ins_clicked), NULL);
+    g_signal_connect(app.ins_control, "key-press-event", G_CALLBACK(on_ins_key_press), NULL);
     GtkWidget *pos_ev = gtk_event_box_new();
     gtk_event_box_set_visible_window(GTK_EVENT_BOX(pos_ev), TRUE);
     devedit_appearance_add_class(pos_ev, "devedit-status-control");
@@ -6868,7 +6880,7 @@ static void build_ui(void)
         "File encoding"), FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(status), status_control(app.nl_label, STATUS_NEWLINE,
         "Line endings"), FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(status), ins_ev, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(status), app.ins_control, FALSE, FALSE, 0);
     gtk_box_pack_end(GTK_BOX(status), status_control(app.lang_label, STATUS_LANGUAGE,
         "Syntax language"), FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(vbox), status, FALSE, FALSE, 0);
