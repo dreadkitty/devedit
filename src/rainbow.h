@@ -8,7 +8,7 @@ G_BEGIN_DECLS
 /* Rainbow bracket scanning: assigns each bracket character a nesting
  * depth so the editor can colorize pairs by depth. Pure logic,
  * unit-testable without a display. String literals (single, double,
- * backtick, with backslash escapes) are skipped. */
+ * backtick, with backslash escapes) and C-style comments are skipped. */
 
 typedef struct {
     gint offset;  /* character offset in the scanned text */
