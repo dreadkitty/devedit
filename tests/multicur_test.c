@@ -155,6 +155,30 @@ static void test_move(void)
     g_object_unref(buffer);
 }
 
+static void test_collapsed_cursors_are_deduplicated(void)
+{
+    GtkTextBuffer *buffer = gtk_text_buffer_new(NULL);
+    gtk_text_buffer_set_text(buffer, "ab", -1);
+    MultiCur *mc = multicur_new(buffer);
+    multicur_toggle_at(mc, 0, 0);
+    multicur_toggle_at(mc, 0, 2);
+    CHECK(multicur_count(mc) == 2, "separated cursors are retained");
+
+    CHECK(multicur_backspace(mc), "first backspace applies");
+    CHECK(multicur_backspace(mc), "second backspace applies");
+    CHECK(multicur_count(mc) == 1,
+          "cursors that converge after deletion are deduplicated");
+
+    CHECK(multicur_insert_text(mc, "X"), "insert after deduplication applies");
+    g_autofree gchar *text = NULL;
+    buffer_text(buffer, &text);
+    CHECK(g_strcmp0(text, "X") == 0,
+          "converged cursor inserts only one copy of text");
+
+    multicur_free(mc);
+    g_object_unref(buffer);
+}
+
 static void test_multibyte(void)
 {
     GtkTextBuffer *buffer = gtk_text_buffer_new(NULL);
@@ -180,6 +204,7 @@ int main(int argc, char **argv)
     test_backspace_and_join();
     test_delete_forward_join();
     test_move();
+    test_collapsed_cursors_are_deduplicated();
     test_multibyte();
     if (failures == 0) g_print("multicur: all tests passed\n");
     return failures == 0 ? 0 : 1;
