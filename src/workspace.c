@@ -282,6 +282,7 @@ WorkspaceExplorer *workspace_explorer_new(WorkspaceOpenFileFunc open_file,
     GtkWidget *hint = gtk_label_new(
         "Open a folder to browse files and work across your project.");
     gtk_label_set_line_wrap(GTK_LABEL(hint), TRUE);
+    gtk_label_set_max_width_chars(GTK_LABEL(hint), 32);
     gtk_label_set_justify(GTK_LABEL(hint), GTK_JUSTIFY_CENTER);
     gtk_widget_set_halign(hint, GTK_ALIGN_CENTER);
     gtk_style_context_add_class(gtk_widget_get_style_context(hint),

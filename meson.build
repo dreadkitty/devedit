@@ -268,3 +268,13 @@ session_test = executable('session-test',
 )
 
 test('session', session_test)
+
+css_test = executable('css-test',
+  sources: files('tests/css_test.c', 'src/themes.c', 'src/appearance.c'),
+  dependencies: deps,
+  c_args: '-Wno-deprecated-declarations',
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('css', css_test)
