@@ -7083,6 +7083,22 @@ static gint run_smoke_test(void)
         gtk_text_view_set_editable(GTK_TEXT_VIEW(status_doc->view), was_editable);
         refresh_ui();
     }
+    if (current_doc() != NULL) {
+        Doc *status_doc = current_doc();
+        gboolean was_busy = status_doc->io_busy;
+        status_doc->io_busy = TRUE;
+        refresh_ui();
+        GtkWidget *busy_controls[] = {
+            app.ins_control, app.indent_control, app.encoding_control,
+            app.newline_control, app.language_control
+        };
+        for (guint i = 0; i < G_N_ELEMENTS(busy_controls); i++)
+            SMOKE_CHECK(busy_controls[i] == NULL ||
+                        !gtk_widget_get_sensitive(busy_controls[i]),
+                        "status controls are disabled during document I/O");
+        status_doc->io_busy = was_busy;
+        refresh_ui();
+    }
     GtkWidget *explorer_widget = workspace_explorer_widget(app.explorer);
     GtkWidget *open_workspace_button = find_widget_tooltip(
         explorer_widget, "Open workspace folder");
