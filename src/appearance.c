@@ -63,18 +63,23 @@ void devedit_appearance_append_css(GString *css,
         p->hover, p->accent, p->accent);
 
     g_string_append_printf(css,
-        ".devedit-tabs header { background-color: %s; border-bottom: 1px solid %s; }\n"
+        ".devedit-tabs header { background-color: %s; border-bottom: 1px solid %s;"
+        " padding: 2px 4px 0 4px; }\n"
         ".devedit-tabs tab { background-color: %s; border: 1px solid transparent;"
-        " border-top: 2px solid transparent; border-radius: 0; padding: 8px 12px; margin: 0; }\n"
+        " border-top: 2px solid transparent; border-radius: 6px 6px 0 0;"
+        " padding: 5px 8px; margin: 2px 2px 0 2px; }\n"
         ".devedit-tabs tab:hover { background-color: %s; }\n"
-        ".devedit-tabs tab:checked { background-color: %s; border-top: 2px solid %s; }\n"
+        ".devedit-tabs tab:checked { background-color: %s; border-color: %s;"
+        " border-top: 2px solid %s; }\n"
         ".devedit-tabs tab label { color: %s; }\n"
         ".devedit-tabs tab:checked label { color: %s; font-weight: 600; }\n"
         ".devedit-tabs tab button { background-image: none; background-color: transparent;"
-        " border: none; border-radius: 4px; min-width: 18px; min-height: 18px; padding: 2px; }\n"
-        ".devedit-tabs tab button:hover { background-color: %s; }\n",
-        p->surface, p->border, p->surface, p->hover, p->bg, p->accent,
-        p->muted, p->text, p->hover);
+        " border: 1px solid transparent; border-radius: 4px; min-width: 20px;"
+        " min-height: 20px; padding: 1px; opacity: 0.72; }\n"
+        ".devedit-tabs tab button:hover { background-color: %s; opacity: 1; }\n"
+        ".devedit-tabs tab button:focus { border-color: %s; opacity: 1; }\n",
+        p->surface, p->border, p->surface, p->hover, p->overlay, p->border,
+        p->accent, p->muted, p->text, p->hover, p->accent);
 
     g_string_append_printf(css,
         ".devedit-status { background-color: %s; border-top: 1px solid %s;"
