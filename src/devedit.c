@@ -3136,9 +3136,13 @@ static void refresh_ui(void)
             app.position_control, app.ins_control, app.indent_control,
             app.encoding_control, app.newline_control, app.language_control
         };
-        for (guint i = 0; i < G_N_ELEMENTS(status_controls); i++)
-            if (status_controls[i] != NULL)
+        for (guint i = 0; i < G_N_ELEMENTS(status_controls); i++) {
+            if (status_controls[i] != NULL) {
                 gtk_widget_set_sensitive(status_controls[i], FALSE);
+                set_status_accessible_description(status_controls[i],
+                                                  "No active document");
+            }
+        }
         if (app.position_control != NULL)
             gtk_widget_set_tooltip_text(app.position_control, "No active document");
         if (app.ins_control != NULL)
@@ -3159,9 +3163,13 @@ static void refresh_ui(void)
     gtk_label_set_text(GTK_LABEL(app.pos_label), pos);
     gtk_label_set_text(GTK_LABEL(app.enc_label), enc_name(d));
     gtk_label_set_text(GTK_LABEL(app.nl_label), nl_name(d->newline));
+    set_status_accessible_description(app.position_control, pos);
+    set_status_accessible_description(app.encoding_control, enc_name(d));
+    set_status_accessible_description(app.newline_control, nl_name(d->newline));
     g_autofree gchar *indent = d->indent_spaces
         ? g_strdup_printf("Spaces: %u", d->indent_width) : g_strdup_printf("Tab: %u", d->indent_width);
     gtk_label_set_text(GTK_LABEL(app.indent_label), indent);
+    set_status_accessible_description(app.indent_control, indent);
     gboolean can_edit = gtk_text_view_get_editable(GTK_TEXT_VIEW(d->view));
     gboolean status_available = !d->io_busy;
     gtk_label_set_text(GTK_LABEL(app.ins_label),
@@ -3173,6 +3181,10 @@ static void refresh_ui(void)
             !status_available ? "Unavailable while document I/O is in progress" :
             can_edit ? "Click to toggle insert/overwrite" :
                        "Insert/overwrite mode is unavailable for a read-only document");
+        set_status_accessible_description(app.ins_control,
+            !can_edit ? "Read-only document" :
+            gtk_text_view_get_overwrite(GTK_TEXT_VIEW(d->view))
+                ? "Overwrite mode" : "Insert mode");
     }
     if (app.position_control != NULL) {
         gtk_widget_set_sensitive(app.position_control, status_available);
@@ -3188,8 +3200,10 @@ static void refresh_ui(void)
         if (status_controls[i] != NULL)
             gtk_widget_set_sensitive(status_controls[i], status_available);
     GtkSourceLanguage *lang = gtk_source_buffer_get_language(d->buffer);
-    gtk_label_set_text(GTK_LABEL(app.lang_label),
-        lang != NULL ? gtk_source_language_get_name(lang) : "Plain Text");
+    const gchar *language_name =
+        lang != NULL ? gtk_source_language_get_name(lang) : "Plain Text";
+    gtk_label_set_text(GTK_LABEL(app.lang_label), language_name);
+    set_status_accessible_description(app.language_control, language_name);
     gboolean mod = gtk_text_buffer_get_modified(GTK_TEXT_BUFFER(d->buffer));
     g_autofree gchar *title = g_strdup_printf("%s%s \u2014 DevEdit",
                                               mod ? "\u25CF " : "", d->label);
@@ -6421,6 +6435,15 @@ static gboolean on_status_key_press(GtkWidget *widget, GdkEventKey *event,
     return on_status_press(widget, NULL, data);
 }
 
+static void set_status_accessible_description(GtkWidget *widget,
+                                                   const gchar *description)
+{
+    if (widget == NULL) return;
+    AtkObject *accessible = gtk_widget_get_accessible(widget);
+    if (accessible != NULL)
+        atk_object_set_description(accessible, description);
+}
+
 static GtkWidget *status_control(GtkWidget *label, gint kind, const gchar *tooltip)
 {
     GtkWidget *event_box = gtk_event_box_new();
@@ -7223,6 +7246,17 @@ static gint run_smoke_test(void)
     SMOKE_CHECK(app.save_btn != NULL, "save button exists");
     SMOKE_CHECK(app.pos_label != NULL && app.lang_label != NULL,
                 "status bar labels exist");
+    GtkWidget *status_a11y_controls[] = {
+        app.position_control, app.indent_control, app.encoding_control,
+        app.newline_control, app.ins_control, app.language_control
+    };
+    for (guint i = 0; i < G_N_ELEMENTS(status_a11y_controls); i++) {
+        GtkWidget *control = status_a11y_controls[i];
+        const gchar *description = control != NULL
+            ? atk_object_get_description(gtk_widget_get_accessible(control)) : NULL;
+        SMOKE_CHECK(description != NULL && *description != '\0',
+                    "status control exposes its current value to assistive technology");
+    }
     if (app.ins_control != NULL && current_doc() != NULL &&
         current_doc()->view != NULL) {
         Doc *status_doc = current_doc();
