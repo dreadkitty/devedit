@@ -49,6 +49,13 @@ static gboolean write_snapshot_atomic(const gchar *final, const gchar *content,
     }
 
     gsize length = strlen(content);
+    if (length > RECOVERY_MAX_FILE_BYTES) {
+        close(fd);
+        g_unlink(tmpl);
+        g_set_error(error, G_FILE_ERROR, G_FILE_ERROR_FAILED,
+                    "Recovery snapshot exceeds the %u-byte limit", RECOVERY_MAX_FILE_BYTES);
+        return FALSE;
+    }
     gsize written = 0;
     const gchar *operation = "write";
     while (written < length) {
