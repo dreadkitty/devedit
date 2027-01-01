@@ -1,3 +1,5 @@
+#define _POSIX_C_SOURCE 200809L
+
 /* Unit tests for crash recovery snapshots. The recovery directory is
  * redirected into a temporary directory via XDG_CACHE_HOME, so tests
  * never touch the real user cache. */
