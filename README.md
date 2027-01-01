@@ -15,6 +15,8 @@ networking, no shell execution, no telemetry.
 - Editor guides and readability controls: indentation guides, word wrap, line numbers,
   current-line highlighting, right margin, whitespace markers, and bracket matching
 - Tabs, split view with synchronized scrolling, and a workspace folder explorer
+- Minimap overview strip beside each editor with a viewport indicator;
+  click it to jump to that part of the document
 - Collapsible sidebar: click the **DevEdit logo** in the topbar (or `Ctrl+B`)
 - Pin tabs (★) to protect them from accidental closing
 - Session restore: previous tabs reopen on startup at their last cursor line,
@@ -72,13 +74,14 @@ meson compile -C build
 meson test -C build --print-errorlogs
 ```
 
-Expected result: **Ok: 11, Fail: 0**.
+Expected result: **Ok: 12, Fail: 0**.
 
 The Meson test suite runs the built-in `--selftest` I/O checks plus
 focused regression tests for editing commands, bookmarks, project search,
 file indexing, document text helpers, word completion, workspace handling,
-appearance, a mid-save race interposer, and a GUI smoke test that builds the
-real window and verifies every theme's editor color scheme.
+appearance, the minimap layout and rendering, a mid-save race interposer,
+and a GUI smoke test that builds the real window and verifies every theme's
+editor color scheme.
 
 For a headless machine, run the suite under a virtual X server:
 

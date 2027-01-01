@@ -38,6 +38,7 @@
 #include "document_text.h"
 #include "bookmarks.h"
 #include "completion.h"
+#include "minimap.h"
 #include "config.h"
 
 #define DEVEDIT_MAX_FILE_SIZE ((gsize)50u * 1024u * 1024u)
@@ -1793,6 +1794,7 @@ struct _Doc {
     GtkWidget *breadcrumb;
     GtkWidget *page;
     GtkWidget *hint;
+    GtkWidget *minimap;
     guint64 mtime_sec, mtime_nsec, fsize;
     guint32 mode;
     guint64 nlink;
@@ -2320,6 +2322,8 @@ static gchar *theme_css(void)
         ".devedit-topbar button { padding: 3px 9px; border-radius: 6px; }\n"
         ".devedit-hint { color: %s; font-size: 12pt; }\n",
         t->surface, t->border, t->accent, t->hover, t->muted);
+    g_string_append_printf(s,
+        ".devedit-minimap { border-left: 1px solid %s; }\n", t->border);
     return g_string_free(s, FALSE);
 }
 
@@ -2383,6 +2387,9 @@ static void apply_doc_theme(Doc *d)
     if (s == NULL)
         s = gtk_source_style_scheme_manager_get_scheme(m, "oblivion");
     if (s != NULL) gtk_source_buffer_set_style_scheme(d->buffer, s);
+    if (d->minimap != NULL)
+        devedit_minimap_set_palette(d->minimap, t->bg, t->muted, t->accent,
+                                    t->overlay);
 }
 
 static void apply_theme(void)
@@ -2488,8 +2495,12 @@ static Doc *doc_new(const char *path, const char *label)
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
                                    GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
     gtk_container_add(GTK_CONTAINER(scroll), d->view);
+    GtkWidget *editor_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_box_pack_start(GTK_BOX(editor_row), scroll, TRUE, TRUE, 0);
+    d->minimap = devedit_minimap_new(GTK_TEXT_VIEW(d->view));
+    gtk_box_pack_end(GTK_BOX(editor_row), d->minimap, FALSE, FALSE, 0);
     GtkWidget *overlay = gtk_overlay_new();
-    gtk_container_add(GTK_CONTAINER(overlay), scroll);
+    gtk_container_add(GTK_CONTAINER(overlay), editor_row);
     d->hint = gtk_label_new("Start typing\u2026\n\nCtrl+O  open a file    Ctrl+P  go to file");
     devedit_appearance_add_class(d->hint, "devedit-hint");
     gtk_label_set_justify(GTK_LABEL(d->hint), GTK_JUSTIFY_CENTER);
@@ -6522,6 +6533,9 @@ static gint run_smoke_test(void)
 
     guint buttons = count_widgets_of_type(app.window, GTK_TYPE_BUTTON);
     SMOKE_CHECK(buttons >= 5, "header and tab buttons present");
+
+    SMOKE_CHECK(count_widgets_of_type(app.window, GTK_TYPE_DRAWING_AREA) >= 1,
+                "minimap strip present");
 
     SMOKE_CHECK(gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook)) >= 1,
                 "at least one document tab");
