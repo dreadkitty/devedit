@@ -30,6 +30,7 @@ devedit = executable('devedit',
     'src/rectsel.c',
     'src/multicur.c',
     'src/sticky.c',
+    'src/recovery.c',
   ),
   dependencies: deps,
   include_directories: include_directories('.'),
@@ -169,3 +170,12 @@ sticky_test = executable('sticky-test',
 )
 
 test('sticky', sticky_test)
+
+recovery_test = executable('recovery-test',
+  sources: files('tests/recovery_test.c', 'src/recovery.c'),
+  dependencies: deps,
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('recovery', recovery_test)
