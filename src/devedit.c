@@ -4503,7 +4503,7 @@ static void on_about(GtkWidget *w, gpointer data)
         "version", "0.8.0",
         "comments", "A fast, safety-first, zero-telemetry text and code editor.\n"
                     "Local files only: no networking, no shell execution, no telemetry.",
-        "copyright", "Copyright \u00A9 2026 DevEdit contributors",
+        "copyright", "Copyright \u00A9 2026\u20132027 DevEdit contributors",
         "license-type", GTK_LICENSE_CUSTOM,
         "license", "Licensed under the Apache License, Version 2.0. "
                    "See the LICENSE file for the complete license text.",
