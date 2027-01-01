@@ -3573,6 +3573,27 @@ static void recovery_apply_if_pending(Doc *d)
     show_transient_message("Recovered unsaved changes");
 }
 
+/* If the original file disappeared or can no longer be opened, keep
+ * the recovered buffer available in a new untitled tab instead of leaving
+ * its pending snapshot stranded. */
+static gboolean recovery_restore_as_untitled(Doc *d)
+{
+    if (!recovery_enabled || pending_recovery == NULL || d->path == NULL)
+        return FALSE;
+    const gchar *pending = g_hash_table_lookup(pending_recovery, d->path);
+    if (pending == NULL) return FALSE;
+
+    g_autofree gchar *text = g_strdup(pending);
+    new_untitled();
+    Doc *restored = current_doc();
+    if (restored == NULL || restored->buffer == NULL) return FALSE;
+    g_hash_table_remove(pending_recovery, d->path);
+    recovery_clear_snapshot(d);
+    recovery_apply_text(restored, text);
+    show_transient_message("Original file unavailable; recovered changes in a new tab");
+    return TRUE;
+}
+
 static void recovery_startup(void)
 {
     if (!recovery_enabled) return;
@@ -3628,7 +3649,9 @@ static void load_done_cb(GObject *source, GAsyncResult *result, gpointer data)
             recovery_apply_if_pending(d);
         } else if (!g_error_matches(err, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
             g_autofree gchar *sec = g_strdup_printf("%s\n%s", d->label, err->message);
-            show_error_dialog("Could not load file", sec);
+            gboolean recovered = recovery_restore_as_untitled(d);
+            show_error_dialog(recovered ? "Original file could not be reopened" :
+                                         "Could not load file", sec);
             detach_doc(d);
         }
         if (!d->detached) {
@@ -3652,7 +3675,9 @@ static void load_stage1_cb(GObject *source, GAsyncResult *result, gpointer data)
         if (!d->detached) {
             if (!g_error_matches(err, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
                 g_autofree gchar *sec = g_strdup_printf("%s\n%s", d->label, err->message);
-                show_error_dialog("Could not open file", sec);
+                gboolean recovered = recovery_restore_as_untitled(d);
+                show_error_dialog(recovered ? "Original file could not be reopened" :
+                                             "Could not open file", sec);
             }
             detach_doc(d);
         }
