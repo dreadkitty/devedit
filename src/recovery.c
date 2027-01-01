@@ -118,22 +118,37 @@ gboolean recovery_read(const gchar *file_path, gchar **doc_path_out,
     return TRUE;
 }
 
-gboolean recovery_write_untitled(const gchar *text, gchar **file_path_out,
-                                 GError **error)
+gboolean recovery_write_untitled(const gchar *text,
+                                 const gchar *existing_file_path,
+                                 gchar **file_path_out, GError **error)
 {
+    g_return_val_if_fail(file_path_out != NULL, FALSE);
+    *file_path_out = NULL;
+
     g_autofree gchar *dir = recovery_dir();
     if (g_mkdir_with_parents(dir, 0700) != 0) {
         g_set_error(error, G_FILE_ERROR, g_file_error_from_errno(errno),
                     "Cannot create recovery directory: %s", dir);
         return FALSE;
     }
-    g_autofree gchar *tmpl = g_build_filename(dir, "untitled-XXXXXX.rec", NULL);
+
+    g_autofree gchar *generated_name = NULL;
+    if (existing_file_path == NULL) {
+        g_autofree gchar *uuid = g_uuid_string_random();
+        generated_name = g_strdup_printf("untitled-%s.rec", uuid);
+        existing_file_path = generated_name;
+    }
+    g_autofree gchar *final = g_path_is_absolute(existing_file_path)
+        ? g_strdup(existing_file_path)
+        : g_build_filename(dir, existing_file_path, NULL);
+    g_autofree gchar *tmpl = g_strdup_printf("%s.XXXXXX", final);
     gint fd = g_mkstemp_full(tmpl, O_WRONLY | O_CLOEXEC, 0600);
     if (fd < 0) {
         g_set_error(error, G_FILE_ERROR, g_file_error_from_errno(errno),
                     "Cannot create recovery snapshot: %s", tmpl);
         return FALSE;
     }
+
     g_autofree gchar *content =
         g_strdup_printf("%s UNTITLED\n%s", DEVEDIT_RECOVERY_MAGIC,
                         text != NULL ? text : "");
@@ -146,7 +161,13 @@ gboolean recovery_write_untitled(const gchar *text, gchar **file_path_out,
         g_unlink(tmpl);
         return FALSE;
     }
-    *file_path_out = g_steal_pointer(&tmpl);
+    if (g_rename(tmpl, final) != 0) {
+        g_set_error(error, G_FILE_ERROR, g_file_error_from_errno(errno),
+                    "Cannot install recovery snapshot: %s", final);
+        g_unlink(tmpl);
+        return FALSE;
+    }
+    *file_path_out = g_strdup(final);
     return TRUE;
 }
 
