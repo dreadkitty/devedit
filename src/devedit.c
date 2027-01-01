@@ -2486,7 +2486,7 @@ static gboolean on_view_button_press(GtkWidget *widget, GdkEventButton *ev,
     if (ev->button != 1) return FALSE;
     gboolean multi_cursor_click =
         (ev->state & GDK_CONTROL_MASK) &&
-        !(ev->state & (GDK_SHIFT_MASK | GDK_MOD1_MASK | GDK_SUPER_MASK));
+        !(ev->state & (GDK_SHIFT_MASK | GDK_MOD1_MASK | GDK_SUPER_MASK | GDK_META_MASK));
     if (multi_cursor_click) {
         if (d->block_active || d->block_dragging) {
             d->block_active = FALSE;
@@ -2501,7 +2501,7 @@ static gboolean on_view_button_press(GtkWidget *widget, GdkEventButton *ev,
     gboolean block_select =
         (ev->state & (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) ==
         (GDK_CONTROL_MASK | GDK_SHIFT_MASK) &&
-        !(ev->state & (GDK_MOD1_MASK | GDK_SUPER_MASK));
+        !(ev->state & (GDK_MOD1_MASK | GDK_SUPER_MASK | GDK_META_MASK));
     if (!block_select) {
         gboolean changed = FALSE;
         if (d->block_active) {
