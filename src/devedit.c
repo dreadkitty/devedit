@@ -2511,7 +2511,7 @@ static gboolean on_view_motion(GtkWidget *widget, GdkEventMotion *ev,
     Doc *d = data;
     if (!d->block_dragging) return FALSE;
     GtkTextIter iter;
-    guint col = view_iter_column(GTK_TEXT_VIEW(widget), ev->x, ev->y, &iter);
+    guint col = view_iter_column(GTK_TEXT_VIEW(widget), ev->window, ev->x, ev->y, &iter);
     d->block_current.line = gtk_text_iter_get_line(&iter);
     d->block_current.col = col;
     gtk_widget_queue_draw(widget);
@@ -2525,7 +2525,7 @@ static gboolean on_view_button_release(GtkWidget *widget, GdkEventButton *ev,
     if (ev->button != 1 || !d->block_dragging) return FALSE;
     d->block_dragging = FALSE;
     GtkTextIter iter;
-    guint col = view_iter_column(GTK_TEXT_VIEW(widget), ev->x, ev->y, &iter);
+    guint col = view_iter_column(GTK_TEXT_VIEW(widget), ev->window, ev->x, ev->y, &iter);
     d->block_current.line = gtk_text_iter_get_line(&iter);
     d->block_current.col = col;
     gtk_widget_queue_draw(widget);
