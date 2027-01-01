@@ -212,6 +212,7 @@ static GtkWidget *icon_button(const gchar *icon, const gchar *tooltip)
     GtkWidget *button = gtk_button_new_from_icon_name(icon, GTK_ICON_SIZE_MENU);
     gtk_button_set_relief(GTK_BUTTON(button), GTK_RELIEF_NONE);
     gtk_widget_set_tooltip_text(button, tooltip);
+    atk_object_set_name(gtk_widget_get_accessible(button), tooltip);
     gtk_widget_set_focus_on_click(button, FALSE);
     return button;
 }

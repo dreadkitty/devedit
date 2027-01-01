@@ -6583,6 +6583,25 @@ static gint run_smoke_test(void)
     SMOKE_CHECK(app.save_btn != NULL, "save button exists");
     SMOKE_CHECK(app.pos_label != NULL && app.lang_label != NULL,
                 "status bar labels exist");
+    GtkWidget *explorer_widget = workspace_explorer_widget(app.explorer);
+    GtkWidget *open_workspace_button = find_widget_tooltip(
+        explorer_widget, "Open workspace folder");
+    GtkWidget *refresh_workspace_button = find_widget_tooltip(
+        explorer_widget, "Refresh Explorer");
+    GtkWidget *hidden_files_button = find_widget_tooltip(
+        explorer_widget, "Show hidden files");
+    SMOKE_CHECK(open_workspace_button != NULL &&
+                g_strcmp0(atk_object_get_name(gtk_widget_get_accessible(
+                    open_workspace_button)), "Open workspace folder") == 0,
+                "Explorer open-folder button has an accessible name");
+    SMOKE_CHECK(refresh_workspace_button != NULL &&
+                g_strcmp0(atk_object_get_name(gtk_widget_get_accessible(
+                    refresh_workspace_button)), "Refresh Explorer") == 0,
+                "Explorer refresh button has an accessible name");
+    SMOKE_CHECK(hidden_files_button != NULL &&
+                g_strcmp0(atk_object_get_name(gtk_widget_get_accessible(
+                    hidden_files_button)), "Toggle hidden files") == 0,
+                "Explorer hidden-files toggle has an accessible name");
     GtkWidget *language_control = find_widget_tooltip(app.window, "Syntax language");
     SMOKE_CHECK(language_control != NULL && gtk_widget_get_can_focus(language_control),
                 "syntax language status control is keyboard focusable");
