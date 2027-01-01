@@ -6588,6 +6588,23 @@ static gint run_smoke_test(void)
     SMOKE_CHECK(app.window != NULL, "main window exists");
     SMOKE_CHECK(app.notebook != NULL, "notebook exists");
     SMOKE_CHECK(app.search_bar != NULL, "search bar exists");
+    const struct { const gchar *tooltip; const gchar *name; } search_controls[] = {
+        { "Case sensitive", "Case sensitive" },
+        { "Whole word", "Whole word" },
+        { "Regular expression", "Regular expression" },
+        { "Wrap around", "Wrap around" },
+        { "Previous (Shift+F3)", "Previous match" },
+        { "Next (F3)", "Next match" },
+        { "Close (Escape)", "Close search bar" }
+    };
+    for (guint i = 0; i < G_N_ELEMENTS(search_controls); i++) {
+        GtkWidget *control = find_widget_tooltip(
+            app.search_bar, search_controls[i].tooltip);
+        SMOKE_CHECK(control != NULL &&
+                    g_strcmp0(atk_object_get_name(gtk_widget_get_accessible(
+                        control)), search_controls[i].name) == 0,
+                    "search bar control has a descriptive accessible name");
+    }
     SMOKE_CHECK(app.save_btn != NULL, "save button exists");
     SMOKE_CHECK(app.pos_label != NULL && app.lang_label != NULL,
                 "status bar labels exist");
