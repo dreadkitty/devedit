@@ -3425,7 +3425,15 @@ static void rainbow_apply(Doc *d)
     gtk_text_buffer_get_bounds(buffer, &s, &e);
     if (gtk_text_iter_get_offset(&e) > (gint)RAINBOW_MAX_CHARS) return;
     g_autofree gchar *text = gtk_text_buffer_get_text(buffer, &s, &e, TRUE);
-    GArray *brackets = rainbow_scan(text, -1);
+    GtkSourceLanguage *language = gtk_source_buffer_get_language(d->buffer);
+    const gchar *line_comment = language != NULL
+        ? gtk_source_language_get_metadata(language, "line-comment-start") : NULL;
+    const gchar *block_start = language != NULL
+        ? gtk_source_language_get_metadata(language, "block-comment-start") : NULL;
+    const gchar *block_end = language != NULL
+        ? gtk_source_language_get_metadata(language, "block-comment-end") : NULL;
+    GArray *brackets = rainbow_scan_with_comments(
+        text, -1, line_comment, block_start, block_end);
 
     GtkTextTagTable *table = gtk_text_buffer_get_tag_table(buffer);
     for (guint i = 0; i < RAINBOW_COLOR_COUNT; i++) {

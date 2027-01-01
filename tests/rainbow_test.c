@@ -93,6 +93,47 @@ static void test_comments_skipped(void)
     g_array_unref(a);
 }
 
+
+static void test_language_comments(void)
+{
+    const gchar *python = "# (ignored)\n(x)";
+    GArray *a = rainbow_scan_with_comments(python, -1, "#", NULL, NULL);
+    CHECK(a->len == 2, "hash line comments are skipped");
+    check_bracket(a, 0, 12, 0, '(', "bracket after hash comment");
+    check_bracket(a, 1, 14, 0, ')', "close after hash comment");
+    g_array_unref(a);
+
+    const gchar *sql = "-- (ignored)\n[x]";
+    a = rainbow_scan_with_comments(sql, -1, "--", "/*", "*/");
+    CHECK(a->len == 2, "SQL-style line comments are skipped");
+    check_bracket(a, 0, 13, 0, '[', "bracket after SQL comment");
+    check_bracket(a, 1, 15, 0, ']', "close after SQL comment");
+    g_array_unref(a);
+
+    const gchar *html = "<!-- (ignored) --> {x}";
+    a = rainbow_scan_with_comments(html, -1, NULL, "<!--", "-->");
+    CHECK(a->len == 2, "HTML block comments are skipped");
+    const gchar *open = strchr(html, '{');
+    const gchar *close = strchr(html, '}');
+    check_bracket(a, 0, (gint)g_utf8_pointer_to_offset(html, open),
+                  0, '{', "brace after HTML comment");
+    check_bracket(a, 1, (gint)g_utf8_pointer_to_offset(html, close),
+                  0, '}', "close after HTML comment");
+    g_array_unref(a);
+
+    const gchar *quoted = "\"# not a comment (x)\" {y}";
+    a = rainbow_scan_with_comments(quoted, -1, "#", NULL, NULL);
+    CHECK(a->len == 2, "comment marker inside a string is ignored");
+    check_bracket(a, 0, 22, 0, '{', "brace after quoted hash");
+    g_array_unref(a);
+
+    /* C preprocessor directives begin with '#', but are not comments. */
+    a = rainbow_scan_with_comments("#define VALUE(x) (x)\n", -1,
+                                   "//", "/*", "*/");
+    CHECK(a->len == 4, "C preprocessor syntax is not mistaken for a comment");
+    g_array_unref(a);
+}
+
 static void test_unbalanced(void)
 {
     GArray *a = rainbow_scan("(()", -1);
@@ -135,6 +176,7 @@ int main(int argc, char **argv)
     test_offsets_and_text();
     test_strings_skipped();
     test_comments_skipped();
+    test_language_comments();
     test_unbalanced();
     test_multibyte();
     test_empty();
