@@ -1871,6 +1871,8 @@ static void apply_theme(void);
 static void rebuild_font_css(void);
 static void apply_doc_theme(Doc *d);
 static void update_position_label(Doc *d);
+static void set_status_accessible_description(GtkWidget *widget,
+                                               const gchar *description);
 static void on_occurrences_changed(GObject *o, GParamSpec *p, gpointer data);
 static void closed_push(const char *path);
 static void search_apply_settings(void);
