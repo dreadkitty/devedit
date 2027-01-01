@@ -91,14 +91,15 @@ meson compile -C build
 meson test -C build --print-errorlogs
 ```
 
-Expected result: **Ok: 12, Fail: 0**.
+Expected result: **Ok: 19, Fail: 0**.
 
 The Meson test suite runs the built-in `--selftest` I/O checks plus
-focused regression tests for editing commands, bookmarks, project search,
-file indexing, document text helpers, word completion, workspace handling,
-appearance, the minimap layout and rendering, a mid-save race interposer,
-and a GUI smoke test that builds the real window and verifies every theme's
-editor color scheme.
+focused regression tests for save races, editing commands, bookmarks,
+project search, file indexing, document text helpers, word completion,
+workspace handling, appearance, minimap rendering, rectangular selection,
+multi-cursor editing, sticky scroll, crash recovery, rainbow brackets,
+fuzzy matching, MRU tab cycling, and a GUI smoke test that builds the real
+window and verifies every theme's editor color scheme.
 
 For a headless machine, run the suite under a virtual X server:
 
