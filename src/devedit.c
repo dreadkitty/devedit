@@ -42,6 +42,7 @@
 #include "rectsel.h"
 #include "multicur.h"
 #include "sticky.h"
+#include "recovery.h"
 #include "config.h"
 
 #define DEVEDIT_MAX_FILE_SIZE ((gsize)50u * 1024u * 1024u)
@@ -1805,6 +1806,7 @@ struct _Doc {
     gboolean block_active, block_dragging, block_mutating;
     RectPos block_anchor, block_current;
     MultiCur *multicur;
+    guint recovery_timer;
     guint64 mtime_sec, mtime_nsec, fsize;
     guint32 mode;
     guint64 nlink;
@@ -1932,6 +1934,8 @@ static void on_sidebar_toggle(GtkWidget *widget, gpointer data);
 static void on_sidebar_page(GtkWidget *widget, gpointer data);
 static void show_sidebar_page(gboolean search);
 static void on_split(GtkWidget *widget, gpointer data);
+static void recovery_schedule(Doc *d);
+static void recovery_cancel_timer(Doc *d);
 
 static gboolean on_pair_key(GtkWidget *view, GdkEventKey *event, gpointer data)
 {
@@ -2031,6 +2035,7 @@ static void doc_unref(Doc *d)
     if (d->search != NULL)
         g_signal_handlers_disconnect_by_data(d->search, d);
     all_docs = g_list_remove(all_docs, d);
+    recovery_cancel_timer(d);
     if (d->minimap != NULL)
         g_object_remove_weak_pointer(G_OBJECT(d->minimap), (gpointer *)&d->minimap);
     multicur_free(d->multicur);
@@ -2071,6 +2076,7 @@ static void on_buffer_changed(GtkTextBuffer *b, gpointer data)
     d->edit_gen++;
     if (d->block_active && !d->block_mutating)
         d->block_active = FALSE;
+    recovery_schedule(d);
     update_doc_hint(d);
     if (current_doc() == d && app.search_bar != NULL &&
         gtk_widget_get_visible(app.search_bar))
@@ -3304,6 +3310,101 @@ static void load_op_free(LoadOp *op)
     g_free(op);
 }
 
+/* ---------------------- crash recovery snapshots ---------------------- */
+/* Modified documents are snapshotted to the user cache directory a
+ * short delay after each edit, so a crash or kill does not lose work.
+ * Snapshots are consumed when a document is recovered on startup, and
+ * removed when the document is saved or its tab is closed. */
+
+static GHashTable *pending_recovery; /* doc path -> recovered text */
+
+static gboolean recovery_write_cb(gpointer data)
+{
+    Doc *d = data;
+    d->recovery_timer = 0;
+    if (d->detached || d->path == NULL || d->buffer == NULL) return G_SOURCE_REMOVE;
+    if (!gtk_text_buffer_get_modified(GTK_TEXT_BUFFER(d->buffer)))
+        return G_SOURCE_REMOVE;
+    GtkTextIter s, e;
+    gtk_text_buffer_get_bounds(GTK_TEXT_BUFFER(d->buffer), &s, &e);
+    g_autofree gchar *text =
+        gtk_text_buffer_get_text(GTK_TEXT_BUFFER(d->buffer), &s, &e, TRUE);
+    g_autoptr(GError) err = NULL;
+    if (!recovery_write(d->path, text, &err))
+        g_warning("recovery snapshot failed: %s", err->message);
+    return G_SOURCE_REMOVE;
+}
+
+static void recovery_schedule(Doc *d)
+{
+    if (d->recovery_timer != 0) {
+        g_source_remove(d->recovery_timer);
+        d->recovery_timer = 0;
+    }
+    if (d->detached || d->path == NULL || d->buffer == NULL) return;
+    if (!gtk_text_buffer_get_modified(GTK_TEXT_BUFFER(d->buffer))) {
+        recovery_remove(d->path, NULL);
+        return;
+    }
+    d->recovery_timer = g_timeout_add(2000, recovery_write_cb, d);
+}
+
+static void recovery_cancel_timer(Doc *d)
+{
+    if (d->recovery_timer != 0) {
+        g_source_remove(d->recovery_timer);
+        d->recovery_timer = 0;
+    }
+}
+
+static void recovery_apply_text(Doc *d, const gchar *text)
+{
+    GtkTextBuffer *buffer = GTK_TEXT_BUFFER(d->buffer);
+    GtkTextIter s, e;
+    gtk_text_buffer_get_bounds(buffer, &s, &e);
+    gtk_text_buffer_delete(buffer, &s, &e);
+    gtk_text_buffer_insert(buffer, &s, text, -1);
+    gtk_text_buffer_set_modified(buffer, TRUE);
+}
+
+static void recovery_apply_if_pending(Doc *d)
+{
+    if (pending_recovery == NULL || d->path == NULL) return;
+    const gchar *text = g_hash_table_lookup(pending_recovery, d->path);
+    if (text == NULL) return;
+    recovery_apply_text(d, text);
+    g_hash_table_remove(pending_recovery, d->path);
+    recovery_remove(d->path, NULL);
+    show_transient_message("Recovered unsaved changes");
+}
+
+static void recovery_startup(void)
+{
+    GList *entries = recovery_scan(NULL);
+    if (entries == NULL) return;
+    if (pending_recovery == NULL)
+        pending_recovery = g_hash_table_new_full(g_str_hash, g_str_equal,
+                                                 g_free, g_free);
+    for (GList *l = entries; l != NULL; l = l->next) {
+        RecoveryEntry *e = l->data;
+        gchar *doc_path = NULL, *text = NULL;
+        if (!recovery_read(e->file_path, &doc_path, &text, NULL)) continue;
+        Doc *open = find_doc_by_path(doc_path);
+        if (open != NULL && !open->io_busy && open->buffer != NULL) {
+            recovery_apply_text(open, text);
+            recovery_remove(doc_path, NULL);
+            g_free(text);
+            show_transient_message("Recovered unsaved changes");
+        } else {
+            g_hash_table_replace(pending_recovery, g_strdup(doc_path),
+                                 g_steal_pointer(&text));
+            if (open == NULL) open_file_flow(doc_path, 0);
+        }
+        g_free(doc_path);
+    }
+    recovery_entries_free(entries);
+}
+
 static void load_done_cb(GObject *source, GAsyncResult *result, gpointer data)
 {
     LoadOp *op = data;
@@ -3316,6 +3417,7 @@ static void load_done_cb(GObject *source, GAsyncResult *result, gpointer data)
             gtk_text_buffer_set_modified(GTK_TEXT_BUFFER(d->buffer), FALSE);
             gtk_text_view_set_editable(GTK_TEXT_VIEW(d->view), !d->read_only);
             apply_jump(d);
+            recovery_apply_if_pending(d);
         } else if (!g_error_matches(err, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
             g_autofree gchar *sec = g_strdup_printf("%s\n%s", d->label, err->message);
             show_error_dialog("Could not load file", sec);
@@ -3481,6 +3583,11 @@ static void save_done_cb(GObject *source, GAsyncResult *result, gpointer data)
     g_autofree SaveResult *sr = g_task_propagate_pointer(G_TASK(result), &err);
     gboolean ok = sr != NULL;
     if (ok) {
+        recovery_cancel_timer(d);
+        if (d->path != NULL) recovery_remove(d->path, NULL);
+        if (!d->detached && d->buffer != NULL &&
+            gtk_text_buffer_get_modified(GTK_TEXT_BUFFER(d->buffer)))
+            recovery_schedule(d); /* typed during the save: keep snapshotting */
         d->mtime_sec = sr->mtime_sec;
         d->mtime_nsec = sr->mtime_nsec;
         d->fsize = sr->fsize;
@@ -3666,6 +3773,8 @@ static void detach_doc(Doc *d)
     if (app.split_doc == d) close_split();
     if (!app.quitting && d->path != NULL) closed_push(d->path);
     d->detached = TRUE;
+    recovery_cancel_timer(d);
+    if (d->path != NULL) recovery_remove(d->path, NULL);
     if (d->cancel != NULL) g_cancellable_cancel(d->cancel);
     g_signal_handlers_disconnect_by_data(d->buffer, d);
     g_signal_handlers_disconnect_by_data(d->view, d);
@@ -7387,6 +7496,7 @@ int main(int argc, char **argv)
                 gtk_text_view_set_editable(GTK_TEXT_VIEW(d->view), !d->read_only);
         }
     }
+    if (!smoke) recovery_startup();
     if (gtk_notebook_get_n_pages(GTK_NOTEBOOK(app.notebook)) == 0)
         new_untitled();
 
