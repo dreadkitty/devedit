@@ -15,7 +15,7 @@ networking, no shell execution, no telemetry.
 - Editor guides and readability controls: indentation guides, word wrap, line numbers,
   current-line highlighting, right margin, whitespace markers, and bracket matching
 - Tabs, split view with synchronized scrolling, and a workspace folder explorer
-- Minimap overview strip beside each editor with a viewport indicator;
+- Minimap overview strip beside each editor with a viewport indicator; visibility is controlled from **View → Show Minimap** and remembered between launches
   click it to jump to that part of the document
 - Collapsible sidebar: click the **DevEdit logo** in the topbar (or `Ctrl+B`)
 - Pin tabs (★) to protect them from accidental closing
