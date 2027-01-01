@@ -118,7 +118,7 @@ static void test_cursor_marker_survives_sampling(void)
     GtkTextBuffer *buffer = gtk_text_buffer_new(NULL);
     GString *text = g_string_new(NULL);
     for (guint i = 0; i < 32; i++) {
-        if (i != 0) g_string_append_c(text, '\\n');
+        if (i != 0) g_string_append_c(text, '\n');
         g_string_append(text, "line");
     }
     gtk_text_buffer_set_text(buffer, text->str, (gint)text->len);
