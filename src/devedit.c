@@ -2092,11 +2092,13 @@ static void update_position_label(Doc *d)
             gtk_text_iter_get_line(&it) + 1,
             gtk_text_iter_get_line_offset(&it) + 1, words, chars);
         gtk_label_set_text(GTK_LABEL(app.pos_label), t);
+        set_status_accessible_description(app.position_control, t);
     } else {
         g_autofree gchar *t = g_strdup_printf("Ln %d, Col %d",
             gtk_text_iter_get_line(&it) + 1,
             gtk_text_iter_get_line_offset(&it) + 1);
         gtk_label_set_text(GTK_LABEL(app.pos_label), t);
+        set_status_accessible_description(app.position_control, t);
     }
 }
 
@@ -5222,9 +5224,11 @@ static gboolean on_ins_clicked(GtkWidget *w, GdkEventButton *ev, gpointer data)
     if (ev != NULL && ev->button != 1) return FALSE;
     Doc *d = current_doc();
     if (d != NULL && d->view != NULL && !d->io_busy &&
-        gtk_text_view_get_editable(GTK_TEXT_VIEW(d->view)))
+        gtk_text_view_get_editable(GTK_TEXT_VIEW(d->view))) {
         gtk_text_view_set_overwrite(GTK_TEXT_VIEW(d->view),
             !gtk_text_view_get_overwrite(GTK_TEXT_VIEW(d->view)));
+        refresh_ui();
+    }
     return TRUE;
 }
 
