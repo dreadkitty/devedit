@@ -52,10 +52,8 @@ static void minimap_invalidate(gpointer instance, gpointer data)
     gtk_widget_queue_draw(GTK_WIDGET(data));
 }
 
-/* Length of the line at iter in characters, scanning at most
- * MINIMAP_SCAN_CHARS glyphs and stopping at the first non-whitespace
- * content measure: we want the visual width of the text, so trailing
- * whitespace beyond the scan cap does not matter. */
+/* Approximate line width from a bounded prefix. Whitespace-only prefixes
+ * are treated as blank so a pathological long line cannot stall redraws. */
 guint minimap_line_length(GtkTextIter *line)
 {
     GtkTextIter scan = *line;
