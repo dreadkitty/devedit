@@ -41,6 +41,7 @@ devedit = executable('devedit',
     'src/prefs.c',
     'src/recent.c',
     'src/closed.c',
+    'src/session.c',
   ),
   dependencies: deps,
   include_directories: include_directories('.'),
@@ -252,3 +253,12 @@ closed_test = executable('closed-test',
 )
 
 test('closed', closed_test)
+
+session_test = executable('session-test',
+  sources: files('tests/session_test.c', 'src/session.c'),
+  dependencies: deps,
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('session', session_test)

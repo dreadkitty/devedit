@@ -53,6 +53,7 @@
 #include "prefs.h"
 #include "recent.h"
 #include "closed.h"
+#include "session.h"
 #include "config.h"
 
 #define DEVEDIT_MAX_FILE_SIZE ((gsize)50u * 1024u * 1024u)
@@ -60,7 +61,6 @@
 #define DEVEDIT_LONG_LINE     ((gsize)10000u)
 #define DEVEDIT_READ_CHUNK    65536u
 #define N_THEMES              DEV_N_THEMES
-#define MAX_SESSION           64
 #define SESSION_PIN           1
 #define SESSION_READONLY      2
 #define QOPEN_MAX             1500u
@@ -1582,11 +1582,6 @@ typedef DevPrefs Prefs;
 static Prefs prefs;
 static gchar *workspace_root;
 
-static gchar *session_paths[MAX_SESSION];
-static gint session_count = 0;
-static gint session_lines[MAX_SESSION];
-static gint session_flags[MAX_SESSION];
-
 static gchar *prefs_path(void)
 {
     return g_build_filename(g_get_user_config_dir(), "devedit", "devedit.conf", NULL);
@@ -1601,26 +1596,7 @@ static void prefs_load(void)
         workspace_root = g_key_file_get_string(kf, "workspace", "root", NULL);
         dev_prefs_load_view(&prefs, kf);
         dev_recent_load(kf);
-        gsize sn = 0;
-        g_auto(GStrv) slist = g_key_file_get_string_list(kf, "session", "files", &sn, NULL);
-        if (slist != NULL) {
-            for (gsize i = 0; i < sn && session_count < MAX_SESSION; i++) {
-                if (slist[i] != NULL && slist[i][0] != 0)
-                    session_paths[session_count++] = g_strdup(slist[i]);
-            }
-        }
-        gsize ln = 0;
-        g_auto(GStrv) llist = g_key_file_get_string_list(kf, "session", "lines", &ln, NULL);
-        if (llist != NULL) {
-            for (gsize i = 0; i < ln && i < (gsize)session_count; i++)
-                session_lines[i] = (gint)g_ascii_strtoll(llist[i], NULL, 10);
-        }
-        gsize fn = 0;
-        g_auto(GStrv) flist = g_key_file_get_string_list(kf, "session", "flags", &fn, NULL);
-        if (flist != NULL) {
-            for (gsize i = 0; i < fn && i < (gsize)session_count; i++)
-                session_flags[i] = (gint)g_ascii_strtoll(flist[i], NULL, 10);
-        }
+        dev_session_load(kf);
     }
     g_key_file_free(kf);
 }
@@ -1632,21 +1608,7 @@ static void prefs_save(void)
         g_key_file_set_string(kf, "workspace", "root", workspace_root);
     dev_prefs_save_view(&prefs, kf);
     dev_recent_save(kf);
-    g_key_file_set_string_list(kf, "session", "files",
-                               (const gchar * const *)session_paths,
-                               (gsize)session_count);
-    g_auto(GStrv) session_line_list = g_new0(gchar *, session_count + 1);
-    for (gint i = 0; i < session_count; i++)
-        session_line_list[i] = g_strdup_printf("%d", session_lines[i]);
-    g_key_file_set_string_list(kf, "session", "lines",
-                               (const gchar * const *)session_line_list,
-                               (gsize)session_count);
-    g_auto(GStrv) session_flag_list = g_new0(gchar *, session_count + 1);
-    for (gint i = 0; i < session_count; i++)
-        session_flag_list[i] = g_strdup_printf("%d", session_flags[i]);
-    g_key_file_set_string_list(kf, "session", "flags",
-                               (const gchar * const *)session_flag_list,
-                               (gsize)session_count);
+    dev_session_save(kf);
     gsize len = 0;
     g_autofree gchar *data = g_key_file_to_data(kf, &len, NULL);
     g_autofree gchar *path = prefs_path();
@@ -3924,7 +3886,7 @@ typedef struct {
 
 static void quit_remember(QuitCtx *ctx, Doc *d)
 {
-    if (d->path == NULL || ctx->paths->len >= MAX_SESSION) return;
+    if (d->path == NULL || ctx->paths->len >= DEV_MAX_SESSION) return;
     g_ptr_array_add(ctx->paths, g_strdup(d->path));
     GtkTextIter it;
     gtk_text_buffer_get_iter_at_mark(GTK_TEXT_BUFFER(d->buffer), &it,
@@ -3996,19 +3958,16 @@ static void quit_step(QuitCtx *ctx)
         return;
     }
     /* Commit the session only after the quit flow has completed. */
-    for (gint i = 0; i < MAX_SESSION; i++) {
-        g_free(session_paths[i]);
-        session_paths[i] = NULL;
-        session_lines[i] = 0;
-        session_flags[i] = 0;
+    guint sn = ctx->paths->len;
+    g_autofree const gchar **s_paths = g_new0(const gchar *, sn + 1);
+    g_autofree gint *s_lines = g_new0(gint, sn + 1);
+    g_autofree gint *s_flags = g_new0(gint, sn + 1);
+    for (guint i = 0; i < sn; i++) {
+        s_paths[i] = g_ptr_array_index(ctx->paths, i);
+        s_lines[i] = GPOINTER_TO_INT(g_ptr_array_index(ctx->lines, i));
+        s_flags[i] = GPOINTER_TO_INT(g_ptr_array_index(ctx->flags, i));
     }
-    session_count = 0;
-    for (guint i = 0; i < ctx->paths->len; i++) {
-        session_paths[session_count] = g_strdup(g_ptr_array_index(ctx->paths, i));
-        session_lines[session_count] = GPOINTER_TO_INT(g_ptr_array_index(ctx->lines, i));
-        session_flags[session_count] = GPOINTER_TO_INT(g_ptr_array_index(ctx->flags, i));
-        session_count++;
-    }
+    dev_session_set(s_paths, s_lines, s_flags, sn);
     g_ptr_array_unref(ctx->paths);
     g_ptr_array_unref(ctx->lines);
     g_ptr_array_unref(ctx->flags);
@@ -4062,11 +4021,7 @@ static void on_window_destroy(GtkWidget *w, gpointer data)
     (void)w; (void)data;
     dev_closed_clear();
     dev_recent_clear();
-    for (gint i = 0; i < MAX_SESSION; i++) {
-        g_free(session_paths[i]);
-        session_paths[i] = NULL;
-    }
-    session_count = 0;
+    dev_session_clear();
     gtk_main_quit();
 }
 
@@ -7209,13 +7164,14 @@ int main(int argc, char **argv)
         open_file_flow(argv[i], 0);
         opened_any = TRUE;
     }
-    if (!opened_any && session_count > 0) {
-        for (gint i = 0; i < session_count; i++) {
-            open_file_flow(session_paths[i], session_lines[i]);
-            Doc *d = find_doc_by_path(session_paths[i]);
+    if (!opened_any && dev_session_count() > 0) {
+        for (gint i = 0; i < dev_session_count(); i++) {
+            open_file_flow(dev_session_path(i), dev_session_line(i));
+            Doc *d = find_doc_by_path(dev_session_path(i));
             if (d == NULL) continue;
-            d->pinned = (session_flags[i] & SESSION_PIN) != 0;
-            d->read_only = (session_flags[i] & SESSION_READONLY) != 0;
+            gint sf = dev_session_flags(i);
+            d->pinned = (sf & SESSION_PIN) != 0;
+            d->read_only = (sf & SESSION_READONLY) != 0;
             update_tab_label(d);
             if (!d->io_busy)
                 gtk_text_view_set_editable(GTK_TEXT_VIEW(d->view), !d->read_only);
