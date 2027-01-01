@@ -52,6 +52,7 @@
 #include "themes.h"
 #include "prefs.h"
 #include "recent.h"
+#include "closed.h"
 #include "config.h"
 
 #define DEVEDIT_MAX_FILE_SIZE ((gsize)50u * 1024u * 1024u)
@@ -1735,7 +1736,6 @@ typedef struct {
     GtkWidget *s_case, *s_word, *s_regex, *s_wrap, *count_label, *search_msg;
     GtkWidget *theme_items[N_THEMES];
     gint n_theme_items;
-    GList *closed_paths;
     GtkAccelGroup *accel;
     GtkCssProvider *font_css;
     gboolean quitting;
@@ -1767,7 +1767,6 @@ static void update_position_label(Doc *d);
 static void set_status_accessible_description(GtkWidget *widget,
                                                const gchar *description);
 static void on_occurrences_changed(GObject *o, GParamSpec *p, gpointer data);
-static void closed_push(const char *path);
 static void search_apply_settings(void);
 static void search_update_count(void);
 static void schedule_search_highlight(void);
@@ -3695,7 +3694,7 @@ static void detach_doc(Doc *d)
 {
     if (d->detached) return;
     if (app.split_doc == d) close_split();
-    if (!app.quitting && d->path != NULL) closed_push(d->path);
+    if (!app.quitting && d->path != NULL) dev_closed_push(d->path);
     d->detached = TRUE;
     recovery_cancel_timer(d);
     rainbow_cancel_timer(d);
@@ -4061,10 +4060,7 @@ static gboolean on_delete_event(GtkWidget *w, GdkEvent *ev, gpointer data)
 static void on_window_destroy(GtkWidget *w, gpointer data)
 {
     (void)w; (void)data;
-    if (app.closed_paths != NULL) {
-        g_list_free_full(app.closed_paths, g_free);
-        app.closed_paths = NULL;
-    }
+    dev_closed_clear();
     dev_recent_clear();
     for (gint i = 0; i < MAX_SESSION; i++) {
         g_free(session_paths[i]);
@@ -4655,26 +4651,10 @@ static GtkWidget *add_check_item(GtkWidget *menu, const char *label,
 
 /* ----------------------------- closed tabs ------------------------- */
 
-static void closed_push(const char *path)
-{
-    if (path == NULL) return;
-    for (GList *l = app.closed_paths; l != NULL; l = l->next)
-        if (g_strcmp0(l->data, path) == 0) return;
-    app.closed_paths = g_list_prepend(app.closed_paths, g_strdup(path));
-    while (g_list_length(app.closed_paths) > 20u) {
-        GList *last = g_list_last(app.closed_paths);
-        g_free(last->data);
-        app.closed_paths = g_list_delete_link(app.closed_paths, last);
-    }
-}
-
 static void cmd_reopen_closed(void)
 {
-    if (app.closed_paths == NULL) return;
-    g_autofree gchar *path = g_strdup(app.closed_paths->data);
-    g_free(app.closed_paths->data);
-    app.closed_paths = g_list_delete_link(app.closed_paths, app.closed_paths);
-    open_file_flow(path, 0);
+    g_autofree gchar *path = dev_closed_pop();
+    if (path != NULL) open_file_flow(path, 0);
 }
 
 static void reload_done(GObject *source, GAsyncResult *result, gpointer data)

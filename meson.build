@@ -40,6 +40,7 @@ devedit = executable('devedit',
     'src/themes.c',
     'src/prefs.c',
     'src/recent.c',
+    'src/closed.c',
   ),
   dependencies: deps,
   include_directories: include_directories('.'),
@@ -242,3 +243,12 @@ recent_test = executable('recent-test',
 )
 
 test('recent', recent_test)
+
+closed_test = executable('closed-test',
+  sources: files('tests/closed_test.c', 'src/closed.c'),
+  dependencies: deps,
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+test('closed', closed_test)
