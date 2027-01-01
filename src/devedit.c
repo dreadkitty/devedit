@@ -2474,22 +2474,16 @@ static gchar *document_breadcrumb(const Doc *d)
  * block while it is active; Escape or any ordinary click cancels it.
  * Columns are character offsets; short lines clamp to their end. */
 
-static guint view_iter_column(GtkTextView *view, gint x, gint y,
-                              GtkTextIter *out)
+static guint view_iter_column(GtkTextView *view, GdkWindow *event_window,
+                              gint x, gint y, GtkTextIter *out)
 {
     gint bx, by;
-    gtk_text_view_window_to_buffer_coords(view, GTK_TEXT_WINDOW_WIDGET,
-                                          x, y, &bx, &by);
+    GtkTextWindowType window_type = event_window != NULL
+        ? gtk_text_view_get_window_type(view, event_window)
+        : GTK_TEXT_WINDOW_WIDGET;
+    gtk_text_view_window_to_buffer_coords(view, window_type, x, y, &bx, &by);
     gtk_text_view_get_iter_at_location(view, out, bx, by);
-    GtkTextBuffer *buffer = gtk_text_view_get_buffer(view);
-    GtkTextIter start;
-    gtk_text_buffer_get_iter_at_line(buffer, &start, gtk_text_iter_get_line(out));
-    guint col = 0;
-    while (gtk_text_iter_compare(&start, out) < 0) {
-        if (!gtk_text_iter_forward_char(&start)) break;
-        col++;
-    }
-    return col;
+    return (guint)gtk_text_iter_get_line_offset(out);
 }
 
 static gboolean on_view_button_press(GtkWidget *widget, GdkEventButton *ev,
