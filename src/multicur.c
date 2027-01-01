@@ -15,13 +15,7 @@ static void mark_line_col(GtkTextBuffer *buffer, GtkTextMark *mark,
     GtkTextIter it;
     gtk_text_buffer_get_iter_at_mark(buffer, &it, mark);
     *line = gtk_text_iter_get_line(&it);
-    GtkTextIter start;
-    gtk_text_buffer_get_iter_at_line(buffer, &start, *line);
-    *col = 0;
-    while (gtk_text_iter_compare(&start, &it) < 0) {
-        if (!gtk_text_iter_forward_char(&start)) break;
-        (*col)++;
-    }
+    *col = (guint)gtk_text_iter_get_line_offset(&it);
 }
 
 static void mark_set_line_col(GtkTextBuffer *buffer, GtkTextMark *mark,
