@@ -1829,7 +1829,7 @@ typedef struct {
     GtkWidget *split_minimap;
     WorkspaceExplorer *explorer;
     GtkWidget *pos_label, *enc_label, *nl_label, *ins_label, *lang_label, *indent_label;
-    GtkWidget *ins_control, *indent_control, *encoding_control, *newline_control, *language_control;
+    GtkWidget *position_control, *ins_control, *indent_control, *encoding_control, *newline_control, *language_control;
     GtkWidget *warn_bar, *warn_label;
     GtkWidget *save_item, *save_as_item, *save_btn;
     GtkWidget *wrap_item, *white_item, *guides_item, *ln_item, *hl_item, *marg_item;
@@ -3030,12 +3030,14 @@ static void refresh_ui(void)
         gtk_widget_set_sensitive(app.save_as_item, FALSE);
         gtk_widget_set_sensitive(app.save_btn, FALSE);
         GtkWidget *status_controls[] = {
-            app.ins_control, app.indent_control, app.encoding_control,
-            app.newline_control, app.language_control
+            app.position_control, app.ins_control, app.indent_control,
+            app.encoding_control, app.newline_control, app.language_control
         };
         for (guint i = 0; i < G_N_ELEMENTS(status_controls); i++)
             if (status_controls[i] != NULL)
                 gtk_widget_set_sensitive(status_controls[i], FALSE);
+        if (app.position_control != NULL)
+            gtk_widget_set_tooltip_text(app.position_control, "No active document");
         if (app.ins_control != NULL)
             gtk_widget_set_tooltip_text(app.ins_control, "No active document");
         return;
@@ -3068,6 +3070,12 @@ static void refresh_ui(void)
             !status_available ? "Unavailable while document I/O is in progress" :
             can_edit ? "Click to toggle insert/overwrite" :
                        "Insert/overwrite mode is unavailable for a read-only document");
+    }
+    if (app.position_control != NULL) {
+        gtk_widget_set_sensitive(app.position_control, status_available);
+        gtk_widget_set_tooltip_text(app.position_control,
+            status_available ? "Click to go to line" :
+                               "Unavailable while document I/O is in progress");
     }
     GtkWidget *status_controls[] = {
         app.indent_control, app.encoding_control, app.newline_control,
@@ -6913,7 +6921,8 @@ static void build_ui(void)
     atk_object_set_name(gtk_widget_get_accessible(pos_ev), "Go to line and column");
     g_signal_connect(pos_ev, "button-press-event", G_CALLBACK(on_pos_clicked), NULL);
     g_signal_connect(pos_ev, "key-press-event", G_CALLBACK(on_pos_key_press), NULL);
-    gtk_box_pack_start(GTK_BOX(status), pos_ev, FALSE, FALSE, 0);
+    app.position_control = pos_ev;
+    gtk_box_pack_start(GTK_BOX(status), app.position_control, FALSE, FALSE, 0);
     app.indent_control = status_control(app.indent_label, STATUS_INDENT,
         "Indentation");
     app.encoding_control = status_control(app.enc_label, STATUS_ENCODING,
@@ -7089,8 +7098,8 @@ static gint run_smoke_test(void)
         status_doc->io_busy = TRUE;
         refresh_ui();
         GtkWidget *busy_controls[] = {
-            app.ins_control, app.indent_control, app.encoding_control,
-            app.newline_control, app.language_control
+            app.position_control, app.ins_control, app.indent_control,
+            app.encoding_control, app.newline_control, app.language_control
         };
         for (guint i = 0; i < G_N_ELEMENTS(busy_controls); i++)
             SMOKE_CHECK(busy_controls[i] == NULL ||
