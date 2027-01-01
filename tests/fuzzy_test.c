@@ -48,7 +48,7 @@ int main(void)
     char long_exact[1024];
     memset(long_exact, 'x', sizeof(long_exact) - 1);
     long_exact[1022] = 'z';
-    long_exact[sizeof(long_exact) - 1] = '\\0';
+    long_exact[sizeof(long_exact) - 1] = '\0';
     CHECK(dev_fuzzy_score(long_exact, "z") >= 0);
 
     char long_subsequence[1024];
@@ -56,7 +56,7 @@ int main(void)
     long_subsequence[100] = 'a';
     long_subsequence[500] = 'b';
     long_subsequence[900] = 'c';
-    long_subsequence[sizeof(long_subsequence) - 1] = '\\0';
+    long_subsequence[sizeof(long_subsequence) - 1] = '\0';
     CHECK(dev_fuzzy_score(long_subsequence, "abc") >= 0);
 
     /* Multibyte haystack must not crash; result is either a score or -1. */
