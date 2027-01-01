@@ -1790,6 +1790,7 @@ struct _Doc {
     gchar *path;
     gchar *label;
     GtkWidget *tab_label;
+    GtkWidget *tab_close;
     GtkWidget *breadcrumb;
     GtkWidget *page;
     GtkWidget *hint;
@@ -1820,7 +1821,6 @@ typedef struct {
     GtkWidget *warn_bar, *warn_label;
     GtkWidget *save_item, *save_as_item, *save_btn;
     GtkWidget *wrap_item, *white_item, *guides_item, *ln_item, *hl_item, *marg_item;
-    GtkWidget *lang_combo;   /* intentionally left NULL; language is status-bar only */
     GtkWidget *search_bar, *search_entry, *replace_row, *replace_entry;
     GtkWidget *s_case, *s_word, *s_regex, *s_wrap, *count_label, *search_msg;
     GtkWidget *theme_items[N_THEMES];
@@ -1854,7 +1854,6 @@ static void open_file_flow(const char *raw, gint line);
 static void apply_view_prefs(Doc *d);
 static void apply_theme(void);
 static void rebuild_font_css(void);
-static void update_language_combo(void);
 static void apply_doc_theme(Doc *d);
 static void update_position_label(Doc *d);
 static void on_occurrences_changed(GObject *o, GParamSpec *p, gpointer data);
@@ -2425,20 +2424,6 @@ static void guess_language(Doc *d, GBytes *text)
     gtk_source_buffer_set_highlight_syntax(d->buffer, lang != NULL && !d->huge);
 }
 
-static void update_language_combo(void)
-{
-    if (app.lang_combo == NULL) return;
-    app.ui_updating = TRUE;
-    Doc *d = current_doc();
-    const char *id = "none";
-    if (d != NULL) {
-        GtkSourceLanguage *lang = gtk_source_buffer_get_language(d->buffer);
-        if (lang != NULL) id = gtk_source_language_get_id(lang);
-    }
-    gtk_combo_box_set_active_id(GTK_COMBO_BOX(app.lang_combo), id);
-    app.ui_updating = FALSE;
-}
-
 static gchar *document_breadcrumb(const Doc *d)
 {
     if (d->path == NULL) return g_strdup(d->label);
@@ -2577,6 +2562,7 @@ static void add_doc_page(Doc *d)
     gtk_widget_show_all(tab_event);
     gint idx = gtk_notebook_append_page(GTK_NOTEBOOK(app.notebook), d->page, tab_event);
     gtk_notebook_set_tab_reorderable(GTK_NOTEBOOK(app.notebook), d->page, TRUE);
+    d->tab_close = btn;
     g_object_set_data_full(G_OBJECT(d->page), "devedit-doc", d,
                            (GDestroyNotify)doc_unref);
     gtk_widget_show_all(d->page);
@@ -2629,6 +2615,9 @@ static void update_tab_label(Doc *d)
     gtk_label_set_text(GTK_LABEL(d->tab_label), t);
     gtk_widget_set_tooltip_text(d->tab_label,
                                 d->path ? d->path : "Unsaved document");
+    /* A pinned tab is protected from closing, so its close button lies. */
+    if (d->tab_close != NULL)
+        gtk_widget_set_visible(d->tab_close, !d->pinned);
 }
 
 static const char *enc_name(const Doc *d)
@@ -2676,7 +2665,6 @@ static void refresh_ui(void)
         gtk_widget_set_sensitive(app.save_item, FALSE);
         gtk_widget_set_sensitive(app.save_as_item, FALSE);
         gtk_widget_set_sensitive(app.save_btn, FALSE);
-        update_language_combo();
         return;
     }
     if (d->breadcrumb != NULL) {
@@ -2720,9 +2708,12 @@ static void refresh_ui(void)
         if (d->huge || d->mixed_nl) gtk_widget_show(app.warn_bar);
         else gtk_widget_hide(app.warn_bar);
     }
-    gtk_widget_set_sensitive(app.save_item, !d->io_busy);
+    /* Read-only documents cannot save in place, so the Save entry would
+     * do nothing; Save As stays available as an export. */
+    gboolean can_save = !d->io_busy && !(d->read_only && d->path != NULL);
+    gtk_widget_set_sensitive(app.save_item, can_save);
     gtk_widget_set_sensitive(app.save_as_item, !d->io_busy);
-    gtk_widget_set_sensitive(app.save_btn, !d->io_busy);
+    gtk_widget_set_sensitive(app.save_btn, can_save);
     app.ui_updating = TRUE;
     if (app.wrap_item != NULL)
         gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(app.wrap_item), prefs.wrap);
@@ -2741,7 +2732,6 @@ static void refresh_ui(void)
             gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(app.theme_items[i]),
                                            i == prefs.theme);
     app.ui_updating = FALSE;
-    update_language_combo();
     search_update_count();
 }
 
@@ -3202,6 +3192,7 @@ static void detach_doc(Doc *d)
     d->page = NULL;
     g_clear_object(&d->view);
     d->tab_label = NULL;
+    d->tab_close = NULL;
     d->breadcrumb = NULL;
     if (page != NULL) {
         gint num = gtk_notebook_page_num(GTK_NOTEBOOK(app.notebook), page);
@@ -4663,7 +4654,8 @@ static gboolean on_ins_clicked(GtkWidget *w, GdkEventButton *ev, gpointer data)
     (void)w; (void)data;
     if (ev->button != 1) return FALSE;
     Doc *d = current_doc();
-    if (d != NULL && d->view != NULL && !d->io_busy)
+    if (d != NULL && d->view != NULL && !d->io_busy &&
+        gtk_text_view_get_editable(GTK_TEXT_VIEW(d->view)))
         gtk_text_view_set_overwrite(GTK_TEXT_VIEW(d->view),
             !gtk_text_view_get_overwrite(GTK_TEXT_VIEW(d->view)));
     return TRUE;
@@ -6303,7 +6295,7 @@ static void build_ui(void)
                   G_CALLBACK(on_zoom_out), NULL);
     add_menu_item(view_menu, "_Reset Zoom", GDK_KEY_0, GDK_CONTROL_MASK,
                   G_CALLBACK(on_zoom_reset), NULL);
-    add_menu_item(view_menu, "_Fullscreen", GDK_KEY_F11, 0,
+    add_menu_item(view_menu, "Toggle _Fullscreen", GDK_KEY_F11, 0,
                   G_CALLBACK(on_fullscreen), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(view_menu), gtk_separator_menu_item_new());
     gtk_menu_shell_append(GTK_MENU_SHELL(menubar), view_item);
@@ -6320,16 +6312,24 @@ static void build_ui(void)
     /* Compact header with local workspace actions. */
     GtkWidget *topbar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     devedit_appearance_add_class(topbar, "devedit-topbar");
-    GtkWidget *brand = gtk_button_new_with_label("DevEdit");
-    devedit_appearance_add_class(brand, "devedit-brand");
+    /* Explicit sidebar toggle: a logo-shaped button that toggled the
+     * sidebar was an invisible affordance. */
+    GtkWidget *brand = gtk_button_new_from_icon_name("panel-left-symbolic",
+                                                     GTK_ICON_SIZE_BUTTON);
+    if (gtk_button_get_image(GTK_BUTTON(brand)) == NULL)
+        gtk_button_set_image(GTK_BUTTON(brand),
+            gtk_image_new_from_icon_name("view-sidebar-symbolic", GTK_ICON_SIZE_BUTTON));
+    gtk_button_set_always_show_image(GTK_BUTTON(brand), TRUE);
+    gtk_button_set_relief(GTK_BUTTON(brand), GTK_RELIEF_NONE);
     gtk_widget_set_tooltip_text(brand, "Toggle sidebar (Ctrl+B)");
     atk_object_set_name(gtk_widget_get_accessible(brand), "Toggle sidebar");
     g_signal_connect(brand, "clicked", G_CALLBACK(on_sidebar_toggle), NULL);
     gtk_box_pack_start(GTK_BOX(topbar), brand, FALSE, FALSE, 4);
-    GtkWidget *command_button = gtk_button_new_with_label("Command Palette");
-    gtk_button_set_image(GTK_BUTTON(command_button),
-        gtk_image_new_from_icon_name("system-run-symbolic", GTK_ICON_SIZE_BUTTON));
-    gtk_button_set_always_show_image(GTK_BUTTON(command_button), TRUE);
+    GtkWidget *brand_label = gtk_label_new("DevEdit");
+    devedit_appearance_add_class(brand_label, "devedit-brand");
+    gtk_box_pack_start(GTK_BOX(topbar), brand_label, FALSE, FALSE, 0);
+    GtkWidget *command_button = gtk_button_new_from_icon_name(
+        "system-run-symbolic", GTK_ICON_SIZE_BUTTON);
     gtk_widget_set_tooltip_text(command_button, "Command palette (Ctrl+Shift+P)");
     atk_object_set_name(gtk_widget_get_accessible(command_button), "Command Palette");
     g_signal_connect(command_button, "clicked", G_CALLBACK(cb_palette), NULL);
