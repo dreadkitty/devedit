@@ -10,6 +10,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <utime.h>
 
 #include <glib/gstdio.h>
 
@@ -58,11 +59,19 @@ static void test_scan(void)
     /* Recovery scans must ignore symlinks, even when they target a valid
      * snapshot inside the recovery directory. */
     g_autofree gchar *one_path = recovery_file_path("/tmp/one.txt");
+    g_autofree gchar *two_path = recovery_file_path("/tmp/two.txt");
     g_autofree gchar *link_path = g_build_filename(recovery_dir(), "linked.rec", NULL);
     CHECK(symlink(one_path, link_path) == 0, "create recovery symlink");
+    struct utimbuf older = { .actime = 100, .modtime = 100 };
+    struct utimbuf newer = { .actime = 200, .modtime = 200 };
+    CHECK(utime(one_path, &older) == 0, "set older snapshot time");
+    CHECK(utime(two_path, &newer) == 0, "set newer snapshot time");
 
     GList *entries = recovery_scan(&error);
     CHECK(g_list_length(entries) == 2, "scan finds snapshots but skips symlinks");
+    CHECK(entries != NULL &&
+          g_strcmp0(((RecoveryEntry *)entries->data)->doc_path, "/tmp/two.txt") == 0,
+          "scan lists newest recovery snapshot first");
     gboolean found_one = FALSE, found_two = FALSE;
     for (GList *l = entries; l != NULL; l = l->next) {
         RecoveryEntry *e = l->data;

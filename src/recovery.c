@@ -146,6 +146,21 @@ static void recovery_entry_free(gpointer data)
     g_free(e);
 }
 
+static gint compare_recovery_entries(gconstpointer a, gconstpointer b)
+{
+    const RecoveryEntry *left = a;
+    const RecoveryEntry *right = b;
+    GStatBuf left_st = {0}, right_st = {0};
+    gboolean have_left = g_lstat(left->file_path, &left_st) == 0;
+    gboolean have_right = g_lstat(right->file_path, &right_st) == 0;
+
+    if (have_left && have_right) {
+        if (left_st.st_mtime > right_st.st_mtime) return -1;
+        if (left_st.st_mtime < right_st.st_mtime) return 1;
+    }
+    return g_strcmp0(left->file_path, right->file_path);
+}
+
 void recovery_entries_free(GList *entries)
 {
     g_list_free_full(entries, recovery_entry_free);
@@ -311,5 +326,6 @@ GList *recovery_scan(GError **error)
         entries = g_list_prepend(entries, e);
     }
     g_dir_close(d);
-    return g_list_reverse(entries);
+    entries = g_list_sort(entries, compare_recovery_entries);
+    return entries;
 }
