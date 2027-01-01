@@ -398,6 +398,17 @@ static void test_combining_marks_in_words(void)
           "backward word movement includes a combining accent");
     g_object_unref(b);
 
+    /* Devanagari vowel sign AA is a Unicode spacing combining mark. */
+    b = make_buffer("का next");
+    place_cursor_offset(b, 0);
+    dev_edit_move_word(b, +1);
+    CHECK(cursor_off(b) == 2,
+          "forward word movement includes a spacing combining mark");
+    dev_edit_move_word(b, -1);
+    CHECK(cursor_off(b) == 0,
+          "backward word movement includes a spacing combining mark");
+    g_object_unref(b);
+
     b = make_buffer(decomposed);
     place_cursor_offset(b, 2);
     CHECK(dev_edit_delete_word_forward(b),
