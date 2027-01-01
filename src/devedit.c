@@ -3032,7 +3032,6 @@ static void load_op_free(LoadOp *op)
  * through theme colors. Scanning is debounced and bounded; huge
  * documents are skipped. */
 
-#define RAINBOW_COLOR_COUNT 6u
 #define RAINBOW_MAX_CHARS   200000u
 
 static gboolean rainbow_enabled = TRUE; /* false in test modes */
@@ -3047,19 +3046,11 @@ static const char *rainbow_color_at(const ThemeDef *t, guint depth)
 
 static void rainbow_ensure_tags(GtkTextBuffer *buffer)
 {
-    GtkTextTagTable *table = gtk_text_buffer_get_tag_table(buffer);
     const ThemeDef *t = cur_theme();
-    for (guint i = 0; i < RAINBOW_COLOR_COUNT; i++) {
-        g_autofree gchar *name = g_strdup_printf("rainbow-%u", i);
-        if (gtk_text_tag_table_lookup(table, name) != NULL) continue;
-        GtkTextTag *tag = gtk_text_tag_new(name);
-        gtk_text_tag_set_priority(tag, 100);
-        GdkRGBA c;
-        if (gdk_rgba_parse(&c, rainbow_color_at(t, i)))
-            g_object_set(tag, "foreground-gdk", &c, NULL);
-        gtk_text_tag_table_add(table, tag);
-        g_object_unref(tag);
-    }
+    const gchar *colors[RAINBOW_COLOR_COUNT];
+    for (guint i = 0; i < RAINBOW_COLOR_COUNT; i++)
+        colors[i] = rainbow_color_at(t, i);
+    rainbow_create_tags(buffer, colors);
 }
 
 static void rainbow_apply(Doc *d)
@@ -3147,9 +3138,10 @@ static void rainbow_retheme(void)
             g_autofree gchar *name = g_strdup_printf("rainbow-%u", i);
             GtkTextTag *tag = gtk_text_tag_table_lookup(table, name);
             if (tag == NULL) continue;
+            const gchar *color = rainbow_color_at(t, i);
             GdkRGBA c;
-            if (gdk_rgba_parse(&c, rainbow_color_at(t, i)))
-                g_object_set(tag, "foreground-gdk", &c, NULL);
+            if (gdk_rgba_parse(&c, color))
+                g_object_set(tag, "foreground", color, NULL);
         }
         if (d->view != NULL) gtk_widget_queue_draw(d->view);
     }

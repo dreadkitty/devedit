@@ -30,6 +30,14 @@ GArray *rainbow_scan_with_comments(const gchar *text, gssize len,
                                    const gchar *block_start,
                                    const gchar *block_end);
 
+#define RAINBOW_COLOR_COUNT 6u
+
+/* Creates the "rainbow-N" text tags in the buffer's tag table (skipping
+ * tags that already exist) with foreground colors[i]. Tags added later
+ * get higher priorities from the table, so they overlay existing tags. */
+void rainbow_create_tags(GtkTextBuffer *buffer,
+                         const gchar *const colors[RAINBOW_COLOR_COUNT]);
+
 G_END_DECLS
 
 #endif

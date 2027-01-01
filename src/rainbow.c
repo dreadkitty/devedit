@@ -97,3 +97,26 @@ GArray *rainbow_scan(const gchar *text, gssize len)
      * that do not have a language definition available. */
     return rainbow_scan_with_comments(text, len, "//", "/*", "*/");
 }
+
+void rainbow_create_tags(GtkTextBuffer *buffer,
+                         const gchar *const colors[RAINBOW_COLOR_COUNT])
+{
+    GtkTextTagTable *table = gtk_text_buffer_get_tag_table(buffer);
+    for (guint i = 0; i < RAINBOW_COLOR_COUNT; i++) {
+        g_autofree gchar *name = g_strdup_printf("rainbow-%u", i);
+        if (gtk_text_tag_table_lookup(table, name) != NULL) continue;
+        GtkTextTag *tag = gtk_text_tag_new(name);
+        GdkRGBA c;
+        if (gdk_rgba_parse(&c, colors[i]))
+            /* GtkTextTag's "foreground-gdk" property is GdkColor, not
+             * GdkRGBA; the write-only "foreground" string property
+             * accepts CSS color strings and avoids the type confusion. */
+            g_object_set(tag, "foreground", colors[i], NULL);
+        /* The table assigns ascending priorities on add, so rainbow tags
+         * added later overlay pre-existing tags. Priorities are table slot
+         * indices; gtk_text_tag_set_priority() must never be used with an
+         * arbitrary value here. */
+        gtk_text_tag_table_add(table, tag);
+        g_object_unref(tag);
+    }
+}
