@@ -113,6 +113,42 @@ static void test_draw_offscreen(void)
     g_object_unref(buffer);
 }
 
+static void test_cursor_marker_survives_sampling(void)
+{
+    GtkTextBuffer *buffer = gtk_text_buffer_new(NULL);
+    GString *text = g_string_new(NULL);
+    for (guint i = 0; i < 32; i++) {
+        if (i != 0) g_string_append_c(text, '\n');
+        g_string_append(text, "line");
+    }
+    gtk_text_buffer_set_text(buffer, text->str, (gint)text->len);
+    g_string_free(text, TRUE);
+
+    GtkWidget *view = gtk_text_view_new_with_buffer(buffer);
+    g_object_ref_sink(view);
+    GtkTextIter cursor;
+    gtk_text_buffer_get_iter_at_line(buffer, &cursor, 3);
+    gtk_text_buffer_place_cursor(buffer, &cursor);
+
+    cairo_surface_t *surface =
+        cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 64, 4);
+    cairo_t *cr = cairo_create(surface);
+    devedit_minimap_draw(cr, GTK_TEXT_VIEW(view), 64, 4,
+                         "#000000", "#000000", "#ff0000", "#000000");
+    cairo_destroy(cr);
+    cairo_surface_flush(surface);
+
+    guint8 b, g, r, a;
+    pixel_at(surface, 3, 0, &b, &g, &r, &a);
+    CHECK(r > 100 && g < 20 && b < 20 && a == 0xff,
+          "cursor line remains highlighted when document lines are sampled");
+
+    cairo_surface_destroy(surface);
+    gtk_widget_destroy(view);
+    g_object_unref(view);
+    g_object_unref(buffer);
+}
+
 static void test_weak_view_lifetime(void)
 {
     GtkTextBuffer *buffer = gtk_text_buffer_new(NULL);
@@ -151,6 +187,7 @@ int main(int argc, char **argv)
     test_bar_width();
     test_line_length_is_bounded();
     test_draw_offscreen();
+    test_cursor_marker_survives_sampling();
     test_weak_view_lifetime();
     if (failures == 0) g_print("minimap: all tests passed\n");
     return failures == 0 ? 0 : 1;
