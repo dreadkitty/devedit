@@ -30,9 +30,9 @@ networking, no shell execution, no telemetry.
 - Word completion (`Ctrl+Space`) with candidates from the open document
 - Word-wise editing: `Ctrl+Left/Right` to move by word, `Ctrl+Delete` and
   `Ctrl+Backspace` to delete words
-- Rectangular (block) selection with `Alt+drag`; `Ctrl+C`/`Ctrl+X`/`Ctrl+V`/
+- Rectangular (block) selection with `Ctrl+Shift+drag`; `Ctrl+C`/`Ctrl+X`/`Ctrl+V`/
   `Delete` work block-wise, `Escape` cancels
-- Multi-cursor editing: `Ctrl+Alt+click` adds or removes a cursor, typing,
+- Multi-cursor editing: `Ctrl+click` adds or removes a cursor, typing,
   backspace, enter, and arrow keys apply to every cursor; `Escape` or a
   plain click collapses to one cursor
 - Bookmarks for quick navigation (`F2` to toggle, `F2` again to remove)
