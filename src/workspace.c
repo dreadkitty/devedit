@@ -3,6 +3,7 @@
 #endif
 
 #include "workspace.h"
+#include "appearance.h"
 
 #include <glib/gstdio.h>
 #include <string.h>
@@ -228,6 +229,7 @@ WorkspaceExplorer *workspace_explorer_new(WorkspaceOpenFileFunc open_file,
     g_object_ref_sink(explorer->box);
     gtk_style_context_add_class(gtk_widget_get_style_context(explorer->box),
                                 "workspace-explorer");
+    devedit_appearance_add_class(explorer->box, "devedit-explorer");
 
     GtkWidget *header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
     gtk_style_context_add_class(gtk_widget_get_style_context(header), "explorer-header");
