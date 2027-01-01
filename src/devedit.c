@@ -51,6 +51,7 @@
 #include "palette.h"
 #include "themes.h"
 #include "prefs.h"
+#include "recent.h"
 #include "config.h"
 
 #define DEVEDIT_MAX_FILE_SIZE ((gsize)50u * 1024u * 1024u)
@@ -58,7 +59,6 @@
 #define DEVEDIT_LONG_LINE     ((gsize)10000u)
 #define DEVEDIT_READ_CHUNK    65536u
 #define N_THEMES              DEV_N_THEMES
-#define MAX_RECENT            12
 #define MAX_SESSION           64
 #define SESSION_PIN           1
 #define SESSION_READONLY      2
@@ -1581,8 +1581,6 @@ typedef DevPrefs Prefs;
 static Prefs prefs;
 static gchar *workspace_root;
 
-static gchar *recent_paths[MAX_RECENT];
-static gint recent_count = 0;
 static gchar *session_paths[MAX_SESSION];
 static gint session_count = 0;
 static gint session_lines[MAX_SESSION];
@@ -1601,14 +1599,7 @@ static void prefs_load(void)
     if (g_key_file_load_from_file(kf, path, G_KEY_FILE_NONE, &e)) {
         workspace_root = g_key_file_get_string(kf, "workspace", "root", NULL);
         dev_prefs_load_view(&prefs, kf);
-        gsize rn = 0;
-        g_auto(GStrv) rlist = g_key_file_get_string_list(kf, "recent", "files", &rn, NULL);
-        if (rlist != NULL) {
-            for (gsize i = 0; i < rn && recent_count < MAX_RECENT; i++) {
-                if (rlist[i] != NULL && rlist[i][0] != 0)
-                    recent_paths[recent_count++] = g_strdup(rlist[i]);
-            }
-        }
+        dev_recent_load(kf);
         gsize sn = 0;
         g_auto(GStrv) slist = g_key_file_get_string_list(kf, "session", "files", &sn, NULL);
         if (slist != NULL) {
@@ -1639,9 +1630,7 @@ static void prefs_save(void)
     if (workspace_root != NULL)
         g_key_file_set_string(kf, "workspace", "root", workspace_root);
     dev_prefs_save_view(&prefs, kf);
-    g_key_file_set_string_list(kf, "recent", "files",
-                               (const gchar * const *)recent_paths,
-                               (gsize)recent_count);
+    dev_recent_save(kf);
     g_key_file_set_string_list(kf, "session", "files",
                                (const gchar * const *)session_paths,
                                (gsize)session_count);
@@ -1672,23 +1661,7 @@ static void prefs_save(void)
 static void recent_push(const char *path)
 {
     if (path == NULL || path[0] == 0) return;
-    for (gint i = 0; i < recent_count; i++) {
-        if (g_strcmp0(recent_paths[i], path) == 0) {
-            g_free(recent_paths[i]);
-            for (gint j = i; j < recent_count - 1; j++)
-                recent_paths[j] = recent_paths[j + 1];
-            recent_count--;
-            break;
-        }
-    }
-    if (recent_count >= MAX_RECENT) {
-        g_free(recent_paths[recent_count - 1]);
-        recent_count--;
-    }
-    for (gint i = recent_count; i > 0; i--)
-        recent_paths[i] = recent_paths[i - 1];
-    recent_paths[0] = g_strdup(path);
-    recent_count++;
+    dev_recent_push(path);
     prefs_save();
 }
 
@@ -4092,11 +4065,7 @@ static void on_window_destroy(GtkWidget *w, gpointer data)
         g_list_free_full(app.closed_paths, g_free);
         app.closed_paths = NULL;
     }
-    for (gint i = 0; i < recent_count; i++) {
-        g_free(recent_paths[i]);
-        recent_paths[i] = NULL;
-    }
-    recent_count = 0;
+    dev_recent_clear();
     for (gint i = 0; i < MAX_SESSION; i++) {
         g_free(session_paths[i]);
         session_paths[i] = NULL;
@@ -5308,8 +5277,10 @@ static void qopen_collect(void)
 {
     if (qopen_files != NULL) g_ptr_array_unref(qopen_files);
     qopen_files = g_ptr_array_new_with_free_func(g_free);
-    for (gint i = 0; i < recent_count && qopen_files->len < QOPEN_MAX; i++)
-        g_ptr_array_add(qopen_files, g_strdup(recent_paths[i]));
+    gint rcount = dev_recent_count();
+    const gchar * const *rpaths = dev_recent_paths();
+    for (gint i = 0; i < rcount && qopen_files->len < QOPEN_MAX; i++)
+        g_ptr_array_add(qopen_files, g_strdup(rpaths[i]));
     if (workspace_root != NULL) {
         g_autoptr(GHashTable) seen = g_hash_table_new(g_str_hash, g_str_equal);
         for (guint i = 0; i < qopen_files->len; i++)
@@ -5337,7 +5308,7 @@ static void qopen_collect(void)
             g_autofree gchar *full = g_build_filename(dir, name, NULL);
             if (!g_file_test(full, G_FILE_TEST_IS_REGULAR)) continue;
             gboolean dup = FALSE;
-            for (gint i = 0; i < recent_count && i < (gint)qopen_files->len; i++) {
+            for (gint i = 0; i < rcount && i < (gint)qopen_files->len; i++) {
                 if (g_strcmp0((const char *)g_ptr_array_index(qopen_files, i), full) == 0) {
                     dup = TRUE;
                     break;
@@ -5949,11 +5920,7 @@ static void on_recent_activate(GtkMenuItem *item, gpointer data)
 static void on_recent_clear(GtkMenuItem *item, gpointer data)
 {
     (void)item; (void)data;
-    for (gint i = 0; i < recent_count; i++) {
-        g_free(recent_paths[i]);
-        recent_paths[i] = NULL;
-    }
-    recent_count = 0;
+    dev_recent_clear();
     prefs_save();
 }
 
@@ -5963,19 +5930,21 @@ static void recent_populate_menu(GtkWidget *menu)
     for (GList *l = children; l != NULL; l = l->next)
         gtk_widget_destroy(GTK_WIDGET(l->data));
     g_list_free(children);
-    if (recent_count == 0) {
+    gint rcount = dev_recent_count();
+    const gchar * const *rpaths = dev_recent_paths();
+    if (rcount == 0) {
         GtkWidget *empty = gtk_menu_item_new_with_label("No recent files");
         gtk_widget_set_sensitive(empty, FALSE);
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), empty);
     } else {
-        for (gint i = 0; i < recent_count; i++) {
-            g_autofree gchar *base = g_path_get_basename(recent_paths[i]);
+        for (gint i = 0; i < rcount; i++) {
+            g_autofree gchar *base = g_path_get_basename(rpaths[i]);
             g_autofree gchar *disp = g_filename_display_name(base);
             GtkWidget *it = gtk_menu_item_new_with_label(disp);
             g_object_set_data_full(G_OBJECT(it), "recent-path",
-                                   g_strdup(recent_paths[i]), g_free);
+                                   g_strdup(rpaths[i]), g_free);
             g_signal_connect(it, "activate", G_CALLBACK(on_recent_activate), NULL);
-            gtk_widget_set_tooltip_text(it, recent_paths[i]);
+            gtk_widget_set_tooltip_text(it, rpaths[i]);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), it);
         }
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
