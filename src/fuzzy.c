@@ -38,8 +38,13 @@ int dev_fuzzy_score(const char *haystack, const char *needle)
                tolower((unsigned char)haystack[i + j]) ==
                tolower((unsigned char)needle[j]))
             j++;
-        if (j == nlen)
-            return SCORE_EXACT_SUBSTRING - (int)i - (int)(hlen - nlen) / 4;
+        if (j == nlen) {
+            /* A match must never become indistinguishable from "no match"
+             * merely because it appears late in a long path or filename. */
+            size_t penalty = i + (hlen - nlen) / 4;
+            return penalty >= SCORE_EXACT_SUBSTRING
+                ? 0 : SCORE_EXACT_SUBSTRING - (int)penalty;
+        }
     }
 
     /* Subsequence match with scoring. Greedy left-to-right with bonuses. */
@@ -59,5 +64,6 @@ int dev_fuzzy_score(const char *haystack, const char *needle)
     if (j < nlen) return -1; /* not a full subsequence */
     /* Prefer shorter haystacks slightly for ties. */
     score -= (int)(hlen - nlen) / 4;
-    return score;
+    /* Negative scores are reserved for non-matches by the public contract. */
+    return score > 0 ? score : 0;
 }
