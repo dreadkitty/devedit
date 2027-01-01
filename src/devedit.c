@@ -6517,6 +6517,20 @@ static GtkWidget *find_label_text(GtkWidget *root, const gchar *text)
     return found;
 }
 
+static GtkWidget *find_widget_tooltip(GtkWidget *root, const gchar *tooltip)
+{
+    if (root == NULL) return NULL;
+    const gchar *current = gtk_widget_get_tooltip_text(root);
+    if (g_strcmp0(current, tooltip) == 0) return root;
+    if (!GTK_IS_CONTAINER(root)) return NULL;
+    GList *children = gtk_container_get_children(GTK_CONTAINER(root));
+    GtkWidget *found = NULL;
+    for (GList *l = children; l != NULL && found == NULL; l = l->next)
+        found = find_widget_tooltip(l->data, tooltip);
+    g_list_free(children);
+    return found;
+}
+
 static gint run_smoke_test(void)
 {
     gint failures = 0;
@@ -6530,6 +6544,14 @@ static gint run_smoke_test(void)
     SMOKE_CHECK(app.save_btn != NULL, "save button exists");
     SMOKE_CHECK(app.pos_label != NULL && app.lang_label != NULL,
                 "status bar labels exist");
+    GtkWidget *language_control = find_widget_tooltip(app.window, "Syntax language");
+    SMOKE_CHECK(language_control != NULL && gtk_widget_get_can_focus(language_control),
+                "syntax language status control is keyboard focusable");
+    if (language_control != NULL)
+        SMOKE_CHECK(gtk_widget_get_accessible(language_control) != NULL &&
+                    g_strcmp0(atk_object_get_name(
+                        gtk_widget_get_accessible(language_control)), "Syntax language") == 0,
+                    "syntax language status control has an accessible name");
 
     if (workspace_explorer_get_root(app.explorer) == NULL) {
         GtkWidget *explorer = workspace_explorer_widget(app.explorer);
