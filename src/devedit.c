@@ -3358,6 +3358,7 @@ static void load_op_free(LoadOp *op)
  * removed when the document is saved or its tab is closed. */
 
 static GHashTable *pending_recovery; /* doc path -> recovered text */
+static gboolean recovery_enabled = TRUE; /* false in test modes */
 
 static void recovery_clear_snapshot(Doc *d)
 {
@@ -3402,6 +3403,7 @@ static gboolean recovery_write_cb(gpointer data)
 
 static void recovery_schedule(Doc *d)
 {
+    if (!recovery_enabled) return;
     if (d->recovery_timer != 0) {
         g_source_remove(d->recovery_timer);
         d->recovery_timer = 0;
@@ -3445,6 +3447,7 @@ static void recovery_apply_if_pending(Doc *d)
 
 static void recovery_startup(void)
 {
+    if (!recovery_enabled) return;
     GList *entries = recovery_scan(NULL);
     if (entries == NULL) return;
     if (pending_recovery == NULL)
@@ -7577,8 +7580,10 @@ int main(int argc, char **argv)
             print_help();
             return 0;
         }
-        if (g_strcmp0(argv[i], "--smoke-test") == 0)
+        if (g_strcmp0(argv[i], "--smoke-test") == 0) {
             smoke = TRUE;
+            recovery_enabled = FALSE;
+        }
     }
 
     prefs_load();
