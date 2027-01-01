@@ -2681,7 +2681,9 @@ static gboolean on_view_key_press_multicur(GtkWidget *view, GdkEventKey *ev,
         return TRUE;
     }
     gboolean editable = gtk_text_view_get_editable(GTK_TEXT_VIEW(view));
-    if ((ev->state & GDK_CONTROL_MASK) && lower_keyval == GDK_KEY_v && editable) {
+    if ((ev->state & GDK_CONTROL_MASK) &&
+        !(ev->state & (GDK_MOD1_MASK | GDK_SUPER_MASK | GDK_META_MASK)) &&
+        lower_keyval == GDK_KEY_v && editable) {
         GtkClipboard *clipboard =
             gtk_widget_get_clipboard(view, GDK_SELECTION_CLIPBOARD);
         g_autofree gchar *text = gtk_clipboard_wait_for_text(clipboard);
