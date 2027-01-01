@@ -2,7 +2,6 @@
 #include "themes.h"
 
 #include <stdio.h>
-#include <string.h>
 
 static int failures = 0;
 
@@ -15,7 +14,29 @@ static int failures = 0;
 
 static gboolean prefs_equal(const DevPrefs *a, const DevPrefs *b)
 {
-    return memcmp(a, b, sizeof(DevPrefs)) == 0;
+    /* Compare members, not the struct representation: padding bytes are
+     * unspecified and must not affect whether two preferences are equal. */
+    return a->dark == b->dark &&
+        a->theme == b->theme &&
+        a->line_numbers == b->line_numbers &&
+        a->highlight_line == b->highlight_line &&
+        a->right_margin == b->right_margin &&
+        a->margin_pos == b->margin_pos &&
+        a->insert_spaces == b->insert_spaces &&
+        a->tab_width == b->tab_width &&
+        a->whitespace == b->whitespace &&
+        a->indent_guides == b->indent_guides &&
+        a->wrap == b->wrap &&
+        a->bracket_match == b->bracket_match &&
+        a->auto_indent == b->auto_indent &&
+        a->font_delta == b->font_delta &&
+        a->win_w == b->win_w &&
+        a->win_h == b->win_h &&
+        a->backup_on_save == b->backup_on_save &&
+        a->trim_trailing == b->trim_trailing &&
+        a->final_newline == b->final_newline &&
+        a->auto_save == b->auto_save &&
+        a->minimap == b->minimap;
 }
 
 int main(void)
