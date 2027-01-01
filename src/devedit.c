@@ -4652,7 +4652,7 @@ static gboolean on_pos_clicked(GtkWidget *w, GdkEventButton *ev, gpointer data)
 static gboolean on_ins_clicked(GtkWidget *w, GdkEventButton *ev, gpointer data)
 {
     (void)w; (void)data;
-    if (ev->button != 1) return FALSE;
+    if (ev != NULL && ev->button != 1) return FALSE;
     Doc *d = current_doc();
     if (d != NULL && d->view != NULL && !d->io_busy &&
         gtk_text_view_get_editable(GTK_TEXT_VIEW(d->view)))
