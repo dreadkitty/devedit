@@ -43,8 +43,9 @@ void recovery_entries_free(GList *entries);
 gboolean recovery_read(const gchar *file_path, gchar **doc_path_out,
                        gchar **text_out, GError **error);
 
-/* Writes an untitled-document snapshot under a unique generated file
- * name; the resulting file path is returned in file_path_out. */
+/* Writes an untitled-document snapshot. If existing_file_path is
+ * non-NULL, atomically replaces that snapshot; otherwise creates a new
+ * unique file. The resulting path is returned in file_path_out. */
 gboolean recovery_write_untitled(const gchar *text,
                                  const gchar *existing_file_path,
                                  gchar **file_path_out, GError **error);
