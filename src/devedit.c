@@ -2463,8 +2463,8 @@ static gchar *document_breadcrumb(const Doc *d)
 }
 
 /* --------------------- rectangular (block) selection ------------------ */
-/* Alt+drag selects a column block. Copy/cut/paste/delete operate on the
- * block while it is active; Escape or any ordinary click cancels it.
+/* Ctrl+Shift+drag selects a column block. Copy/cut/paste/delete operate on
+ * the block while it is active; Escape or any ordinary click cancels it.
  * Columns are character offsets; short lines clamp to their end. */
 
 static guint view_iter_column(GtkTextView *view, GdkWindow *event_window,
@@ -2484,7 +2484,10 @@ static gboolean on_view_button_press(GtkWidget *widget, GdkEventButton *ev,
 {
     Doc *d = data;
     if (ev->button != 1) return FALSE;
-    if ((ev->state & GDK_MOD1_MASK) && (ev->state & GDK_CONTROL_MASK)) {
+    gboolean multi_cursor_click =
+        (ev->state & GDK_CONTROL_MASK) &&
+        !(ev->state & (GDK_SHIFT_MASK | GDK_MOD1_MASK | GDK_SUPER_MASK));
+    if (multi_cursor_click) {
         if (d->block_active || d->block_dragging) {
             d->block_active = FALSE;
             d->block_dragging = FALSE;
@@ -2495,7 +2498,11 @@ static gboolean on_view_button_press(GtkWidget *widget, GdkEventButton *ev,
         gtk_widget_queue_draw(widget);
         return TRUE;
     }
-    if (!(ev->state & GDK_MOD1_MASK)) {
+    gboolean block_select =
+        (ev->state & (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) ==
+        (GDK_CONTROL_MASK | GDK_SHIFT_MASK) &&
+        !(ev->state & (GDK_MOD1_MASK | GDK_SUPER_MASK));
+    if (!block_select) {
         gboolean changed = FALSE;
         if (d->block_active) {
             d->block_active = FALSE;
@@ -5545,8 +5552,8 @@ static void show_shortcuts(void)
         { "Ctrl+O", "Open file" },
         { "Ctrl+P", "Quick open file" },
         { "Ctrl+B", "Toggle sidebar" },
-        { "Alt+drag", "Rectangular selection (Ctrl+C/V block-wise)" },
-        { "Ctrl+Alt+click", "Add/remove cursor (multi-cursor)" },
+        { "Ctrl+Shift+drag", "Rectangular selection (Ctrl+C/V block-wise)" },
+        { "Ctrl+click", "Add/remove cursor (multi-cursor)" },
         { "Ctrl+Shift+E", "Focus Explorer" },
         { "Ctrl+Shift+F", "Search workspace" },
         { "Ctrl+\\", "Toggle split view" },
